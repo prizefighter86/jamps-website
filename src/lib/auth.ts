@@ -15,8 +15,9 @@ export const authOptions: NextAuthOptions = {
                 if (!credentials?.email || !credentials?.password) return null;
 
                 try {
-                    const stmt = db.prepare('SELECT * FROM users WHERE email = ?');
-                    const user = stmt.get(credentials.email) as { id: string; email: string; password: string; name: string } | undefined;
+                    const user = await db.user.findUnique({
+                        where: { email: credentials.email }
+                    });
 
                     if (!user) return null;
 

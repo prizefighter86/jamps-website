@@ -11,17 +11,23 @@ export async function POST(request: Request) {
         }
 
         // Check existing
-        const stmt = db.prepare('SELECT * FROM users WHERE email = ?');
-        const existing = stmt.get(email);
+        const existing = await db.user.findUnique({
+            where: { email }
+        });
+
         if (existing) {
             return NextResponse.json({ error: 'User already exists' }, { status: 400 });
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
-        const id = crypto.randomUUID();
 
-        const insert = db.prepare('INSERT INTO users (id, email, password, name) VALUES (?, ?, ?, ?)');
-        insert.run(id, email, hashedPassword, name || email.split('@')[0]);
+        await db.user.create({
+            data: {
+                email,
+                password: hashedPassword,
+                name: name || email.split('@')[0],
+            },
+        });
 
         return NextResponse.json({ message: 'User created' });
     } catch (error) {

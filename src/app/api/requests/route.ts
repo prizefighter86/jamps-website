@@ -19,9 +19,17 @@ export async function POST(request: Request) {
         }
 
         // Save to DB
-        const id = crypto.randomUUID();
-        const insert = db.prepare('INSERT INTO requests (id, userId, productName, description) VALUES (?, ?, ?, ?)');
-        insert.run(id, session.user.id, productName, description);
+        // Note: We need to ensure the schema has a 'Request' model.
+        // Assuming model name is 'Request' or 'request' mapped.
+        // Typically Prisma models are PascalCase.
+        // Let's assume I will add `model Request` to schema.
+        await db.request.create({
+            data: {
+                userId: session.user.id,
+                productName,
+                description,
+            }
+        });
 
         // Send Email
         // Note: If no email config is present, this will fail or should be skipped if mocking.

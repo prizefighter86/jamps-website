@@ -1,37 +1,9 @@
-import Database from 'better-sqlite3';
-import path from 'path';
+import { PrismaClient } from '@prisma/client';
 
-const dbPath = path.join(process.cwd(), 'jamps.db');
-const db = new Database(dbPath);
+const globalForPrisma = global as unknown as { prisma: PrismaClient };
 
-// Initialize Database structure
-db.exec(`
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    email TEXT UNIQUE NOT NULL,
-    password TEXT NOT NULL,
-    name TEXT,
-    createdAt TEXT DEFAULT CURRENT_TIMESTAMP
-  );
+export const db = globalForPrisma.prisma || new PrismaClient();
 
-  CREATE TABLE IF NOT EXISTS products (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    description TEXT,
-    repoUrl TEXT NOT NULL,
-    techStack TEXT,
-    createdAt TEXT DEFAULT CURRENT_TIMESTAMP
-  );
-  
-  CREATE TABLE IF NOT EXISTS requests (
-    id TEXT PRIMARY KEY,
-    userId TEXT NOT NULL,
-    productName TEXT NOT NULL,
-    description TEXT,
-    status TEXT DEFAULT 'pending',
-    createdAt TEXT DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(userId) REFERENCES users(id)
-  );
-`);
+if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db;
 
 export default db;
