@@ -57,7 +57,6 @@ export default function DashboardPage() {
 
             <motion.div
                 variants={container}
-                initial="hidden"
                 animate="show"
                 className="grid gap-8 p-4"
             >
