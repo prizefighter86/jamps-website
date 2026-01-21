@@ -51,11 +51,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // Variants for Page Turn
     const variants = {
         enter: (d: number) => ({
-            rotateY: d > 0 ? 180 : -180, // Start almost folded
-            x: 0,
-            opacity: 0,
-            transformOrigin: d > 0 ? "right center" : "left center", // Flip origin
-            // Actually for book:
             // Forward: New page comes from RIGHT, turning LEFT?
             // "Open page": The cover flips OPEN to the left, revealing the content.
             // Or the content flips UP from the right.
@@ -66,6 +61,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
             rotateY: d > 0 ? 90 : -90,
             transformOrigin: d > 0 ? "left center" : "right center",
+            x: 0,
+            opacity: 0,
             zIndex: 10
         }),
         center: {
