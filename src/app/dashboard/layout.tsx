@@ -137,7 +137,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             <motion.div
                                 key={pathname}
                                 custom={direction}
-                                variants={variants}
+                                variants={variants as any}
                                 initial="enter"
                                 animate="center"
                                 exit="exit"
