@@ -49,50 +49,54 @@ export default function ProductsPage() {
     };
 
     return (
-        <div className="h-full flex flex-col p-6">
-            <div className="flex items-center gap-4 mb-8 text-purple-800">
-                <Folder className="w-10 h-10" />
-                <h2 className="text-3xl font-bold">Product Repository</h2>
+        <div className="max-w-5xl mx-auto">
+            <div className="mb-8 border-b-2 border-dashed border-gray-300 pb-4">
+                <h2 className="text-3xl font-bold text-purple-900 font-heading tracking-tight uppercase">Chapter 1: Product Repository</h2>
+                <p className="text-gray-500 font-body italic mt-2">Browse and retrieve available software packages.</p>
             </div>
 
             {loading ? (
-                <div className="flex-1 flex items-center justify-center">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-800"></div>
+                <div className="flex flex-col items-center justify-center py-20 opacity-50">
+                    <div className="w-12 h-12 border-4 border-purple-200 border-t-purple-800 rounded-full animate-spin mb-4"></div>
+                    <p className="font-heading text-sm text-purple-900">Fetching Index...</p>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 overflow-y-auto pr-2 pb-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {products.map((product) => (
-                        <div key={product.id} className="bg-white/80 backdrop-blur-sm p-6 rounded-2xl shadow-lg border border-purple-100 flex flex-col hover:scale-[1.02] transition-transform duration-300">
-                            <div className="flex items-start justify-between mb-4">
-                                <div className="p-3 bg-purple-100 rounded-xl text-purple-600">
-                                    <Package className="w-8 h-8" />
+                        <div key={product.id} className="group relative bg-white p-6 rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-all duration-300 hover:-translate-y-1">
+                            {/* Decorative Tape effect */}
+                            <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-16 h-4 bg-purple-100/50 backdrop-blur-sm rotate-2 shadow-sm border border-white/50"></div>
+
+                            <div className="flex items-start justify-between mb-4 mt-2">
+                                <div className="p-2 bg-gray-50 rounded-md text-purple-700">
+                                    <Package className="w-6 h-6" />
                                 </div>
-                                <span className="text-xs font-bold px-3 py-1 bg-blue-100 text-blue-700 rounded-full uppercase tracking-wider">
+                                <span className="text-[10px] font-bold px-2 py-1 bg-gray-100 text-gray-600 rounded-sm uppercase tracking-widest font-heading border border-gray-200">
                                     {product.stack}
                                 </span>
                             </div>
 
-                            <h3 className="text-xl font-bold text-gray-800 mb-2">{product.name}</h3>
-                            <p className="text-gray-600 text-sm mb-6 flex-grow">{product.description || 'No description provided.'}</p>
+                            <h3 className="text-lg font-bold text-gray-900 mb-2 font-heading group-hover:text-purple-700 transition-colors">{product.name}</h3>
+                            <p className="text-gray-600 text-sm mb-6 font-body leading-relaxed line-clamp-3">{product.description || 'No description provided.'}</p>
 
                             <button
                                 onClick={() => handleDownload(product.name)}
                                 disabled={downloading === product.name}
-                                className={`w-full py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-all ${downloading === product.name
-                                        ? 'bg-gray-200 text-gray-500 cursor-wait'
-                                        : 'bg-purple-600 text-white hover:bg-purple-700 shadow-md hover:shadow-xl'
+                                className={`w-full py-2.5 rounded-md font-bold text-xs flex items-center justify-center gap-2 transition-all font-heading uppercase tracking-wide border ${downloading === product.name
+                                    ? 'bg-gray-50 text-gray-400 border-gray-200'
+                                    : 'bg-white text-purple-900 border-purple-200 hover:bg-purple-50 hover:border-purple-300'
                                     }`}
                             >
-                                <Download className={`w-5 h-5 ${downloading === product.name ? 'animate-bounce' : ''}`} />
-                                {downloading === product.name ? 'Zipping...' : 'Download Files'}
+                                <Download className={`w-4 h-4 ${downloading === product.name ? 'animate-bounce' : ''}`} />
+                                {downloading === product.name ? 'Retrieving...' : 'Download'}
                             </button>
                         </div>
                     ))}
 
                     {products.length === 0 && (
-                        <div className="col-span-full flex flex-col items-center justify-center text-gray-500 py-12">
-                            <Search className="w-12 h-12 mb-4 opacity-50" />
-                            <p className="text-lg">No repositories found in JAMPS-Ltd.</p>
+                        <div className="col-span-full flex flex-col items-center justify-center text-gray-400 py-12 border-2 border-dashed border-gray-200 rounded-xl bg-gray-50/50">
+                            <Search className="w-10 h-10 mb-3 opacity-30" />
+                            <p className="font-heading text-sm uppercase tracking-widest">No Records Found</p>
                         </div>
                     )}
                 </div>

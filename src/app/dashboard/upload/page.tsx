@@ -74,74 +74,83 @@ export default function UploadPage() {
     };
 
     return (
-        <div className="h-full flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white/80 backdrop-blur-md rounded-2xl p-8 max-w-md w-full shadow-lg my-10">
-                <div className="flex items-center gap-3 mb-6 text-purple-800">
-                    <Plus className="w-6 h-6" />
-                    <h2 className="text-2xl font-bold">Upload to GitHub</h2>
+        <div className="max-w-2xl mx-auto">
+            <div className="mb-8 border-b-2 border-dashed border-gray-300 pb-4">
+                <h2 className="text-3xl font-bold text-purple-900 font-heading tracking-tight uppercase">Chapter 3: Submission Portal</h2>
+                <p className="text-gray-500 font-body italic mt-2">Upload code artifacts to the JAMPS version control system.</p>
+            </div>
+
+            <div className="relative bg-white p-8 md:p-12 shadow-md border border-gray-200 rotate-[-1deg] mx-auto max-w-xl">
+                {/* Tape Visual */}
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-24 h-6 bg-yellow-100/60 backdrop-blur-sm rotate-1 shadow-sm border border-white/50 z-10"></div>
+
+                <div className="flex items-center gap-3 mb-8 text-purple-900 border-b-2 border-purple-900/10 pb-4">
+                    <Plus className="w-6 h-6 opacity-60" />
+                    <h3 className="text-xl font-bold font-heading uppercase tracking-wider">Contribution Manifest</h3>
                 </div>
 
                 {status === 'success' && (
-                    <div className="mb-4 p-3 bg-green-100 text-green-700 rounded-lg text-sm">
-                        Repository processed and files uploaded successfully!
+                    <div className="mb-6 p-4 bg-green-50 border border-green-100 text-green-800 text-sm font-body italic rounded-sm flex items-center gap-3">
+                        <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                        Repository initialization complete. Assets secured.
                     </div>
                 )}
 
                 {status === 'error' && (
-                    <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-sm flex items-start gap-2">
-                        <AlertCircle className="w-5 h-5 flex-shrink-0" />
+                    <div className="mb-6 p-4 bg-red-50 border border-red-100 text-red-800 text-sm font-body rounded-sm flex items-start gap-3">
+                        <AlertCircle className="w-5 h-5 flex-shrink-0 opacity-70" />
                         <span>{errorMessage}</span>
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-6 font-body">
                     <div>
-                        <label className="block text-purple-700 font-semibold mb-2">Target Repository</label>
+                        <label className="block text-gray-500 text-xs font-bold uppercase tracking-widest mb-1">Target Repository Identifier</label>
                         <input
                             type="text"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            className="w-full px-4 py-3 rounded-xl border border-purple-200 outline-none focus:border-purple-500"
-                            placeholder="repo-name"
+                            className="w-full px-0 py-2 border-b-2 border-gray-200 focus:border-purple-600 outline-none bg-transparent transition-colors font-bold text-gray-800 placeholder-gray-300 font-mono"
+                            placeholder="project-alpha-v1"
                         />
                     </div>
                     <div>
-                        <label className="block text-purple-700 font-semibold mb-2">Commit Description</label>
+                        <label className="block text-gray-500 text-xs font-bold uppercase tracking-widest mb-1">Change Log Summary</label>
                         <textarea
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}
                             rows={3}
-                            className="w-full px-4 py-3 rounded-xl border border-purple-200 outline-none focus:border-purple-500 resize-none"
-                            placeholder="Description of changes..."
+                            className="w-full px-4 py-3 bg-gray-50 rounded-sm border border-gray-200 outline-none focus:border-purple-500 resize-none text-sm text-gray-700 leading-relaxed custom-scrollbar"
+                            placeholder="Document your changes here..."
                         />
                     </div>
 
                     <div>
-                        <label className="block text-purple-700 font-semibold mb-2">Select Files</label>
-                        <div className="relative border-2 border-dashed border-purple-200 rounded-xl p-4 hover:bg-purple-50 transition-colors text-center cursor-pointer">
+                        <label className="block text-gray-500 text-xs font-bold uppercase tracking-widest mb-3">Attached Artifacts</label>
+                        <div className="relative border-2 border-dashed border-gray-300 rounded-lg p-8 hover:bg-purple-50/50 hover:border-purple-300 transition-all text-center cursor-pointer group">
                             <input
                                 type="file"
                                 multiple
                                 onChange={handleFileChange}
-                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
                             />
-                            <div className="flex flex-col items-center gap-2 text-purple-600">
-                                <FileUp className="w-8 h-8" />
-                                <span className="text-sm font-medium">Click to browse files</span>
+                            <div className="flex flex-col items-center gap-3 text-gray-400 group-hover:text-purple-600 transition-colors">
+                                <FileUp className="w-8 h-8 opacity-50" />
+                                <span className="text-xs font-bold uppercase tracking-widest">Drop Files or Click to Browse</span>
                             </div>
                         </div>
 
                         {files.length > 0 && (
-                            <div className="mt-3 space-y-2 max-h-32 overflow-y-auto custom-scrollbar">
+                            <div className="mt-4 space-y-2">
                                 {files.map((file, idx) => (
-                                    <div key={idx} className="flex items-center justify-between bg-white p-2 rounded-lg border border-purple-100 text-sm">
+                                    <div key={idx} className="flex items-center justify-between bg-gray-50 p-3 rounded-sm border border-gray-200 text-xs font-mono">
                                         <span className="truncate max-w-[80%] text-gray-700">{file.name}</span>
                                         <button
                                             type="button"
                                             onClick={() => removeFile(idx)}
-                                            className="text-red-400 hover:text-red-600"
+                                            className="text-red-400 hover:text-red-600 p-1"
                                         >
-                                            <X className="w-4 h-4" />
+                                            <X className="w-3 h-3" />
                                         </button>
                                     </div>
                                 ))}
@@ -149,15 +158,17 @@ export default function UploadPage() {
                         )}
                     </div>
 
-                    <button
-                        type="submit"
-                        disabled={status === 'loading'}
-                        className={`w-full py-3 text-white rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${status === 'loading' ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-500 hover:bg-blue-600'
-                            }`}
-                    >
-                        <Github className="w-5 h-5" />
-                        {status === 'loading' ? 'Uploading...' : 'Submit to GitHub'}
-                    </button>
+                    <div className="pt-6 border-t border-gray-200 mt-8">
+                        <button
+                            type="submit"
+                            disabled={status === 'loading'}
+                            className={`w-full py-3 text-white font-heading font-bold text-sm uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-lg ${status === 'loading' ? 'bg-gray-400 cursor-not-allowed' : 'bg-gray-900 hover:bg-purple-900 hover:shadow-purple-900/20'
+                                }`}
+                        >
+                            <Github className="w-4 h-4" />
+                            {status === 'loading' ? 'Committing Changes...' : 'Push to Remote'}
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>
