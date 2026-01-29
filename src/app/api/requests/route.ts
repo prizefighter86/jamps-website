@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
-import db from '@/lib/db';
+import { authOptions } from '../../../lib/auth';
+import db from '../../../lib/db';
+import { logSecurityEvent } from '../../../lib/audit';
 
 export async function POST(request: Request) {
     const session = await getServerSession(authOptions);
@@ -31,6 +32,13 @@ export async function POST(request: Request) {
             }
         });
 
+        await logSecurityEvent(
+            'Product Request',
+            session.user.email || 'Unknown',
+            'INFO',
+            { product: productName }
+        );
+
         // Send Email
         // Note: If no email config is present, this will fail or should be skipped if mocking.
         if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
@@ -44,9 +52,9 @@ export async function POST(request: Request) {
 
             await transporter.sendMail({
                 from: process.env.EMAIL_USER,
-                to: 'prizefighter69420@gmail.com',
+                to: process.env.EMAIL_USER, // Routing back to the admin/system email
                 subject: `JAMPS REQUEST: ${productName}`,
-                text: `USER: ${session.user.email}\nPRODUCT: ${productName}\n\nDESCRIPTION:\n${description}`,
+                text: `SENDER NAME: ${session.user.name || 'N/A'}\nSENDER EMAIL: ${session.user.email}\nPRODUCT: ${productName}\n\nDESCRIPTION:\n${description}`,
             });
         } else {
             console.log("Mock Email Sent:", { productName, user: session.user.email });
@@ -56,5 +64,25 @@ export async function POST(request: Request) {
     } catch (error: unknown) {
         console.error('Request Error:', error);
         return NextResponse.json({ error: 'Failed to submit request' }, { status: 500 });
+    }
+}
+
+export async function GET() {
+    const session = await getServerSession(authOptions);
+
+    if (!session || !session.user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    try {
+        const requests = await db.request.findMany({
+            where: { userId: session.user.id },
+            orderBy: { createdAt: 'desc' }
+        });
+
+        return NextResponse.json(requests);
+    } catch (error) {
+        console.error('Fetch Requests Error:', error);
+        return NextResponse.json({ error: 'Failed to fetch requests' }, { status: 500 });
     }
 }

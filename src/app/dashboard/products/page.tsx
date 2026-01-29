@@ -35,16 +35,36 @@ export default function ProductsPage() {
     const handleDownload = async (repoName: string) => {
         setDownloading(repoName);
         try {
-            // Initiate download by navigating to the API endpoint
-            // This triggers the browser's native download behavior
-            window.location.href = `/api/products/download?repo=${repoName}`;
+            // Fetch the file using the API
+            const response = await fetch(`/api/products/download?repo=${repoName}`);
 
-            // Allow some time for the download to start before resetting state
-            setTimeout(() => setDownloading(null), 2000);
-        } catch (error) {
-            console.error('Download init failed', error);
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error || 'Failed to download product');
+            }
+
+            // Convert response to blob
+            const blob = await response.blob();
+
+            // Create a local URL for the blob
+            const url = window.URL.createObjectURL(blob);
+
+            // Create a temporary link and trigger download
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${repoName}.zip`; // Explicitly set the filename
+            document.body.appendChild(link);
+            link.click();
+
+            // Cleanup
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+
             setDownloading(null);
-            alert('Failed to start download');
+        } catch (error: any) {
+            console.error('Download failed', error);
+            setDownloading(null);
+            alert(error.message || 'Failed to initiate download');
         }
     };
 

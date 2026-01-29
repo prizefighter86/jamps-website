@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/lib/generated/prisma-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String    @id @default(cuid())
+  email            String    @unique
+  username         String    @unique
+  password         String
+  name             String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  resetToken       String?
+  resetTokenExpiry DateTime?
+  isOnline         Boolean   @default(false)
+  lastHeartbeat    DateTime?
+  lastLogin        DateTime?
+  // Profile fields
+  bio              String?   @db.Text
+  avatarUrl        String?
+  location         String?
+  website          String?
+  githubUrl        String?
+  skills           String?
+
+  requests   Request[]
+  grievances Grievance[]
+}
+
+model Grievance {
+  id        String   @id @default(cuid())
+  userId    String
+  subject   String
+  message   String   @db.Text
+  urgency   String
+  status    String   @default("pending")
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  repoUrl     String
+  techStack   String?
+  createdAt   DateTime @default(now())
+}
+
+model Request {
+  id          String   @id @default(cuid())
+  userId      String
+  productName String
+  description String?
+  status      String   @default("pending")
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+model SecurityLog {
+  id        String   @id @default(cuid())
+  event     String
+  details   String?
+  origin    String
+  level     String   @default("INFO")
+  createdAt DateTime @default(now())
+}
+
+model SystemMetric {
+  id        String   @id @default(cuid())
+  type      String
+  category  String
+  value     String
+  unit      String?
+  timestamp DateTime @default(now())
+}
+
+model Developer {
+  id          String  @id @default(cuid())
+  email       String  @unique
+  username    String  @unique
+  name        String?
+  role        String  @default("ADMIN")
+  accessLevel Int     @default(5)
+  // Profile fields
+  bio         String? @db.Text
+  avatarUrl   String?
+  location    String?
+  website     String?
+  githubUrl   String?
+  skills      String? // Comma-separated or JSON string
+
+  createdAt  DateTime  @default(now())
+  lastActive DateTime?
+}
+
+model CodeReview {
+  id          String   @id @default(cuid())
+  repoName    String
+  reviewer    String // Reviewer username or email
+  recipient   String // Author email
+  reviewText  String   @db.Text
+  markedFiles String? // JSON string of files
+  createdAt   DateTime @default(now())
+}

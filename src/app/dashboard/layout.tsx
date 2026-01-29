@@ -1,44 +1,42 @@
 'use client';
 
+import { useRef, useEffect } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { useRouter, usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { LogOut, ArrowLeft } from 'lucide-react';
+import { LogOut, ArrowLeft, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const { status, data: session } = useSession();
     const router = useRouter();
     const pathname = usePathname();
-    const [direction, setDirection] = useState(1);
-    const [prevDepth, setPrevDepth] = useState(0);
+
+    // Store previous path to calculate direction immediately during render
+    const previousPathname = useRef(pathname);
 
     // Calculate depth to determine animation direction
-    // /dashboard -> 2 segments (split gives ['', 'dashboard']) -> let's map to simpler numbers
-    // /dashboard = 0
-    // /dashboard/xyz = 1
+    // /dashboard -> 0
+    // /dashboard/xyz -> 1
     const getDepth = (path: string) => {
         const parts = path.split('/').filter(p => p);
-        // parts: ['dashboard'] -> length 1 -> depth 0
-        // parts: ['dashboard', 'products'] -> length 2 -> depth 1
         return parts.length - 1;
     };
 
-    useEffect(() => {
-        const currentDepth = getDepth(pathname);
-        if (currentDepth > prevDepth) {
-            setDirection(1); // Forward (Open book)
-        } else if (currentDepth < prevDepth) {
-            setDirection(-1); // Backward (Close book/Previous page)
-        }
-        setPrevDepth(currentDepth);
-    }, [pathname]); // we need prevDepth in dependency? No, refs are better for this usually but effect runs after render.
-    // For proper comparison I'll stick to state but might drag slightly.
-    // Actually, setting state in effect triggers re-render, which is fine for animation direction before the exit? 
-    // Wait, AnimatePresence needs the custom prop *during* the transition.
+    const currentDepth = getDepth(pathname);
+    const prevDepth = getDepth(previousPathname.current);
 
-    // Better logic: immediate calculation if possible, but prev path is history.
-    // I will assume if I am at root dashboard, I am depth 0.
+    // Calculate direction: 1 for forward (deeper), -1 for backward (shallower)
+    let direction = 1;
+    if (currentDepth < prevDepth) {
+        direction = -1;
+    } else if (currentDepth > prevDepth) {
+        direction = 1;
+    }
+    // Else (equal), maintain default or infer? Default 1 is fine for initial load.
+
+    useEffect(() => {
+        previousPathname.current = pathname;
+    }, [pathname]);
 
     useEffect(() => {
         if (status === 'unauthenticated') {
@@ -49,40 +47,38 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (status === 'loading') return null;
 
     // Variants for Page Turn
+    // Using absolute positioning, pages can overlap.
     const variants = {
         enter: (d: number) => ({
-            // Forward: New page comes from RIGHT, turning LEFT?
-            // "Open page": The cover flips OPEN to the left, revealing the content.
-            // Or the content flips UP from the right.
-
-            // Let's do:
-            // Forward (Going Deep): Page appears from Right (rotateY: 90) -> 0. origin: left.
-            // Back (Going Up): Page appears from Left (rotateY: -90) -> 0. origin: right.
-
-            rotateY: d > 0 ? 90 : -90,
-            transformOrigin: d > 0 ? "left center" : "right center",
-            x: 0,
+            rotateY: d > 0 ? 15 : -90,
             opacity: 0,
-            zIndex: 10
+            x: d > 0 ? 20 : 0,
+            scale: 0.98,
+            transformOrigin: "left center",
+            zIndex: d > 0 ? 5 : 20
         }),
         center: {
             rotateY: 0,
-            x: 0,
             opacity: 1,
+            x: 0,
+            scale: 1,
+            transformOrigin: "left center",
             zIndex: 10,
             transition: {
-                duration: 0.6,
-                ease: [0.16, 1, 0.3, 1] as any, // easeOutExpo-ish
+                duration: 0.7,
+                ease: [0.16, 1, 0.3, 1],
             }
         },
         exit: (d: number) => ({
-            rotateY: d > 0 ? -90 : 90, // Leave to the opposite side
-            transformOrigin: d > 0 ? "left center" : "right center",
+            rotateY: d > 0 ? -110 : 30,
             opacity: 0,
-            zIndex: 0,
+            x: d > 0 ? 0 : 40,
+            scale: d > 0 ? 1 : 0.95,
+            transformOrigin: "left center",
+            zIndex: d > 0 ? 20 : 5,
             transition: {
-                duration: 0.4,
-                ease: "easeIn"
+                duration: 0.6,
+                ease: [0.4, 0, 0.2, 1]
             }
         })
     };
@@ -95,7 +91,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="absolute inset-0 opacity-10 pointer-events-none bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-black via-transparent to-transparent"></div>
 
             {/* Book Container */}
-            <div className="relative w-full max-w-6xl h-[90vh] md:h-[85vh] bg-[#fdfbf7] rounded-l-md rounded-r-2xl shadow-2xl flex book-shadow transform-style-3d">
+            <div className="relative w-full h-[95vh] bg-[#fdfbf7] rounded-l-md rounded-r-2xl shadow-2xl flex book-shadow transform-style-3d overflow-hidden mx-4">
 
                 {/* Book Spine (Visual) */}
                 <div className="w-4 md:w-6 h-full bg-[#3c2a4d] rounded-l-md bg-opacity-90 flex-shrink-0 z-20 shadow-inner"></div>
@@ -117,6 +113,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             <h1 className="text-xl font-bold tracking-tight text-purple-900/80 uppercase font-heading">
                                 {isDashboardRoot ? 'JAMPS • Index' : pathname.split('/').pop()}
                             </h1>
+                            <button
+                                onClick={() => window.location.reload()}
+                                className="p-2 hover:bg-black/5 rounded-full transition-colors text-purple-600 hover:text-purple-900"
+                                title="Refresh page"
+                            >
+                                <RefreshCw size={16} />
+                            </button>
                         </div>
 
                         <div className="flex items-center gap-4 text-sm text-gray-600 font-heading">
@@ -133,7 +136,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
                     {/* Content Pages with Transition */}
                     <div className="flex-1 relative perspective-1000">
-                        <AnimatePresence mode="wait" custom={direction}>
+                        <AnimatePresence custom={direction}>
                             <motion.div
                                 key={pathname}
                                 custom={direction}
@@ -141,7 +144,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 initial="enter"
                                 animate="center"
                                 exit="exit"
-                                className="absolute inset-0 w-full h-full overflow-y-auto px-8 py-8"
+                                className="absolute inset-0 w-full h-full overflow-y-auto px-8 py-8 origin-left"
                             >
                                 {children}
                             </motion.div>

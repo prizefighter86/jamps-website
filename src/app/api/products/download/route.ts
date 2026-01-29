@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { authOptions } from '../../../../lib/auth';
+import { logSecurityEvent } from '@/lib/audit';
 
 export async function GET(request: NextRequest) {
     const session = await getServerSession(authOptions);
@@ -39,10 +40,13 @@ export async function GET(request: NextRequest) {
 
         // Stream the response back to client
         // @ts-ignore: response.body is a ReadableStream which NextResponse accepts
+
+        await logSecurityEvent('Product Download', session.user?.email || 'Unknown', 'INFO', { product: repo });
+
         return new NextResponse(response.body, {
             headers: {
                 'Content-Type': 'application/zip',
-                'Content-Disposition': `attachment; filename="${repo}.zip"`,
+                'Content-Disposition': `attachment; filename="${repo}.zip"; filename*=UTF-8''${encodeURIComponent(repo || 'download')}.zip`,
             },
         });
 

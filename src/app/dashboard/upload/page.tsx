@@ -80,7 +80,7 @@ export default function UploadPage() {
                 <p className="text-gray-500 font-body italic mt-2">Upload code artifacts to the JAMPS version control system.</p>
             </div>
 
-            <div className="relative bg-white p-8 md:p-12 shadow-md border border-gray-200 rotate-[-1deg] mx-auto max-w-xl">
+            <div className="relative bg-white p-8 md:p-12 shadow-md border border-gray-200 mx-auto max-w-xl">
                 {/* Tape Visual */}
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-24 h-6 bg-yellow-100/60 backdrop-blur-sm rotate-1 shadow-sm border border-white/50 z-10"></div>
 
@@ -110,7 +110,7 @@ export default function UploadPage() {
                             type="text"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            className="w-full px-0 py-2 border-b-2 border-gray-200 focus:border-purple-600 outline-none bg-transparent transition-colors font-bold text-gray-800 placeholder-gray-300 font-mono"
+                            className="w-full px-0 py-2 border-b-2 border-gray-200 focus:border-purple-600 outline-none bg-transparent transition-colors font-black text-lg text-gray-800 placeholder-gray-300 font-mono caret-purple-900"
                             placeholder="project-alpha-v1"
                         />
                     </div>
@@ -120,7 +120,7 @@ export default function UploadPage() {
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}
                             rows={3}
-                            className="w-full px-4 py-3 bg-gray-50 rounded-sm border border-gray-200 outline-none focus:border-purple-500 resize-none text-sm text-gray-700 leading-relaxed custom-scrollbar"
+                            className="w-full px-4 py-3 bg-gray-50 rounded-sm border border-gray-200 outline-none focus:border-purple-500 resize-none text-base text-gray-700 leading-relaxed custom-scrollbar caret-purple-900 font-medium"
                             placeholder="Document your changes here..."
                         />
                     </div>
