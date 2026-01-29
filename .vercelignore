@@ -1,0 +1,16 @@
+.next/
+node_modules/
+.git/
+*.log
+ts_errors.txt
+lint_errors.txt
+prisma_output.txt
+prisma_retry_output.txt
+prisma_final_retry.txt
+check-*.js
+diag-*.js
+purge-*.js
+update-*.js
+test-*.js
+find-*.js
+src/lib/generated/
