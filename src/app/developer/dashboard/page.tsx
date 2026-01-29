@@ -110,7 +110,7 @@ export default function DeveloperDashboard() {
     const [loadingLogs, setLoadingLogs] = useState(false);
     const [securityViewMode, setSecurityViewMode] = useState<'dev' | 'user'>('dev');
     const [devActivityFilter, setDevActivityFilter] = useState<'all' | 'login' | 'logout' | 'review' | 'status_update' | 'grievance_update' | 'module_create' | 'module_delete' | 'module_edit'>('all');
-    const [userActivityFilter, setUserActivityFilter] = useState<'all' | 'login' | 'logout' | 'module_create' | 'module_download' | 'product_request' | 'grievance_filed'>('all');
+    const [userActivityFilter, setUserActivityFilter] = useState<'all' | 'login' | 'logout' | 'module_create' | 'module_download' | 'product_request' | 'grievance_filed' | 'repository_edit' | 'repository_delete'>('all');
     const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
 
     // User Grievances State
