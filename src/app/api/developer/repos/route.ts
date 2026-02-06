@@ -19,8 +19,6 @@ export async function GET(request: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const currentUserId = (session?.user as any)?.id || 'DEV_OVERRIDE';
-        const currentUserEmail = session?.user?.email || devEmailHeader;
         const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
         const org = process.env.GITHUB_ORG || 'JAMPS-Ltd';
 
@@ -61,17 +59,26 @@ export async function GET(request: Request) {
             console.error('[API Repos] Database Metadata Fetch Failed:', dbErr);
         }
 
+        const currentUserEmail = (session?.user?.email || devEmailHeader)?.toLowerCase();
+        const currentUsername = currentUserEmail?.split('@')[0];
+        const currentUserId = (session?.user as any)?.id;
+
         // 3. Robust Identity Resolver
-        // We match ownership by User ID (preferred) or legacy Email
+        // Match ownership by User ID, Email, or Username
         const isOwnerOf = (meta: any) => {
             if (!meta || !meta.owner) return false;
-            const owner = String(meta.owner).toLowerCase();
-            return owner === String(currentUserId).toLowerCase() || owner === String(currentUserEmail).toLowerCase();
+            const targetOwner = String(meta.owner).toLowerCase();
+
+            return (
+                (currentUserId && targetOwner === String(currentUserId).toLowerCase()) ||
+                (currentUserEmail && targetOwner === currentUserEmail) ||
+                (currentUsername && targetOwner === currentUsername.toLowerCase())
+            );
         };
 
         const metaMap = new Map();
         metaDocs.forEach(m => {
-            metaMap.set(m.repoName.toLowerCase(), m);
+            if (m.repoName) metaMap.set(m.repoName.toLowerCase(), m);
         });
 
         // Fetch all users and developers for identity resolution (cached for this request)
@@ -117,6 +124,14 @@ export async function GET(request: Request) {
                     imageUrl: meta.imageUrl || null,
                     status: repo.private ? 'Private' : 'Public'
                 };
+            })
+            // STRICT FILTER:
+            // 1. Show if it's a system/global repo (no owner)
+            // 2. Show if the current user is recorded as the owner
+            // 3. HIDE if it has an owner that is NOT the current user
+            .filter((p: any) => {
+                if (!p.hasOwner) return true; // System default visibility
+                return p.isOwner; // Personal visibility only
             });
 
         // Sort: Owner's repos first
@@ -125,7 +140,10 @@ export async function GET(request: Request) {
         return NextResponse.json(formattedRepos);
     } catch (error: any) {
         console.error('[API Repos] Critical Error:', error);
-        return NextResponse.json({ error: 'Failed to synchronize repository index' }, { status: 500 });
+        return NextResponse.json({
+            error: 'Session out of sync',
+            details: 'Could not resolve repository ownership. Try re-logging into the Dev Hub.'
+        }, { status: 500 });
     }
 }
 
@@ -159,7 +177,7 @@ export async function POST(request: Request) {
         if (files && Array.isArray(files) && files.length > 0) {
             for (const file of files) {
                 try {
-                    await octokit.request('PUT /repos/{owner}/{repo}/contents/{path}', {
+                    await octokit.rest.repos.createOrUpdateFileContents({
                         owner: org,
                         repo: name,
                         path: file.path,
@@ -169,13 +187,27 @@ export async function POST(request: Request) {
                     });
                 } catch (fileError) {
                     console.error(`Error uploading file ${file.path}:`, fileError);
-                    // Continue with other files even if one fails
                 }
             }
         }
 
         const session = await getServerSession(authOptions);
         const performer = await resolvePerformer(request, session);
+        const ownerIdentity = performer.email || performer.username || performer.id;
+
+        // 1b. Robust Ownership Claim
+        try {
+            await db.$executeRawUnsafe(`
+                INSERT INTO "StoreMetadata" ("repoName", "owner", "customName", "additionalInfo") 
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT("repoName") DO UPDATE SET 
+                    "owner" = EXCLUDED."owner",
+                    "customName" = COALESCE("StoreMetadata"."customName", EXCLUDED."customName"),
+                    "additionalInfo" = COALESCE("StoreMetadata"."additionalInfo", EXCLUDED."additionalInfo")
+            `, name, ownerIdentity, name, description || '');
+        } catch (dbErr) {
+            console.error('[API Repos] Metadata Claim Failed:', dbErr);
+        }
 
         await logSecurityEvent(
             'Repository Addition',
