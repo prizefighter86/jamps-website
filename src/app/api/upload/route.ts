@@ -128,8 +128,8 @@ export async function POST(request: Request) {
                             VALUES ($1, $2, $3, $4)
                             ON CONFLICT("repoName") DO UPDATE SET 
                                 "owner" = EXCLUDED."owner",
-                                "customName" = COALESCE("StoreMetadata"."customName", EXCLUDED."customName"),
-                                "additionalInfo" = COALESCE("StoreMetadata"."additionalInfo", EXCLUDED."additionalInfo")
+                                "customName" = EXCLUDED."customName",
+                                "additionalInfo" = EXCLUDED."additionalInfo"
                         `, name, userId, name, description || '');
 
                         console.log(`[Upload] Automatically claimed ${name} for user ${userId}`);

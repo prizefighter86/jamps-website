@@ -70,9 +70,11 @@ export async function GET(request: Request) {
             return owner.includes('@') ? owner.split('@')[0] : owner;
         };
 
-        const blacklisted = ['identity-assets', 'jmaps_preview', 'jamps_identity'];
+        const systemRepos = ['jmaps_preview', 'jamps_identity', 'identity-assets', 'jamps-config'];
+        const publicSystemWhitelist = ['jamps-core', 'neon-grid', 'jamps-nexus', 'jamps-global', 'smart-stock-intelligence'];
+
         const products = data
-            .filter((repo: any) => !blacklisted.includes(repo.name.toLowerCase()))
+            .filter((repo: any) => !systemRepos.includes(repo.name.toLowerCase()))
             .map((repo: any) => {
                 const repoNameLower = (repo.name || '').toLowerCase();
                 const meta = localMeta.find(m =>
@@ -91,18 +93,20 @@ export async function GET(request: Request) {
                     owner: meta?.owner || null
                 };
             })
-            // FILTER: If a module has an owner, only show it to that owner
+            // STRICT PRIVACY FILTER:
             .filter((p: any) => {
-                if (!p.owner || p.owner === 'null') return true; // System modules are public
+                const currentUserEmail = session?.user?.email?.toLowerCase();
+                const currentUsername = currentUserEmail?.split('@')[0];
+                const targetOwner = p.owner?.toLowerCase();
 
-                if (!session?.user?.email) return false; // Guest users can't see private dev modules
+                // 1. If I own it, I see it.
+                if (targetOwner && (targetOwner === currentUserEmail || targetOwner === currentUsername)) return true;
 
-                const currentUserEmail = session.user.email.toLowerCase();
-                const currentUsername = currentUserEmail.split('@')[0];
-                const targetOwner = p.owner.toLowerCase();
+                // 2. If someone else owns it, hide it.
+                if (targetOwner && targetOwner !== 'null') return false;
 
-                // Check if session user matches the module owner (by email or username)
-                return targetOwner === currentUserEmail || targetOwner === currentUsername;
+                // 3. If it has NO owner (Unclaimed), only show if it's an official system product.
+                return publicSystemWhitelist.includes(p.originalName.toLowerCase());
             });
 
         return NextResponse.json(products);
