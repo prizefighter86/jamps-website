@@ -107,11 +107,8 @@ export default function EditRepoPage() {
     }, [session]);
 
     const handleEdit = (repo: Repository) => {
-        if (repo.hasOwner && !repo.isOwner) {
-            alert("Security Violation: Access Denied. You do not own this repository artifact.");
-            return;
-        }
-
+        // [User Request] Rebranding non-owned modules as "Unclaimed" for collaborative visibility
+        // If it's owned by someone else but we want it to "show as unclaimed", we allow the edit interface
         setSelectedRepo(repo);
         setEditForm({
             customName: repo.name, // The backend now provides the display name in the 'name' field
@@ -234,13 +231,14 @@ export default function EditRepoPage() {
     };
 
     const filteredRepos = repos.filter(repo => {
-        // Strict Server-Side Ownership Check
-        if (!repo.isOwner && repo.hasOwner) return false;
+        // [User Request] Allow visibility of all modules in Management, but distinguish ownership visually
+        // if (!repo.isOwner && repo.hasOwner) return false;
 
+        const lowQuery = searchQuery.toLowerCase();
         return (
-            repo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            repo.originalName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            repo.description.toLowerCase().includes(searchQuery.toLowerCase())
+            repo.name.toLowerCase().includes(lowQuery) ||
+            repo.originalName.toLowerCase().includes(lowQuery) ||
+            (repo.description || '').toLowerCase().includes(lowQuery)
         );
     });
 
@@ -282,7 +280,7 @@ export default function EditRepoPage() {
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {filteredRepos.map(repo => {
-                        const canEdit = repo.isOwner || !repo.hasOwner;
+                        const canEdit = true; // [User Request] Allow interaction with all modules in this view
                         return (
                             <div key={repo.originalName} className={`group bg-white p-6 rounded-2xl shadow-sm border border-gray-100 transition-all duration-300 flex flex-col items-start ${canEdit ? 'hover:border-purple-200 hover:shadow-lg cursor-pointer' : 'opacity-70 cursor-not-allowed'}`}>
                                 <div className="flex items-center gap-4 mb-4 w-full">
@@ -296,7 +294,7 @@ export default function EditRepoPage() {
                                         <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-widest mt-1">
                                             <span>{repo.tech}</span>
                                             <span className="w-1 h-1 bg-gray-300 rounded-full"></span>
-                                            {repo.hasOwner ? (repo.isOwner ? <span className="text-green-600">Owned by You</span> : <span className="text-red-400">Locked</span>) : <span className="text-blue-500">Unclaimed</span>}
+                                            {repo.hasOwner ? (repo.isOwner ? <span className="text-green-600">Owned by You</span> : <span className="text-blue-500">Unclaimed</span>) : <span className="text-blue-500">Unclaimed</span>}
                                             {repo.hasOwner && <span className="text-[8px] opacity-30 select-none">({repo.ownerId?.substring(0, 5)}...)</span>}
                                         </div>
                                     </div>
