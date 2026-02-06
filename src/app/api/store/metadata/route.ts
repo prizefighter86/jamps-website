@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { resolveRepoName } from '@/lib/repo-utils';
+import { logSecurityEvent, getIdentity, resolvePerformer } from '@/lib/audit';
+
 
 // TYPES
 interface MetaRequest {
@@ -15,8 +18,8 @@ export async function GET(request: Request) {
     if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(request.url);
-    const repoName = searchParams.get('repoName');
     const userId = (session.user as any).id || session.user.email;
+    const repoName = await resolveRepoName(searchParams.get('repoName') || '');
 
     try {
         // Init DB if needed
@@ -45,7 +48,11 @@ export async function POST(request: Request) {
     if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const userId = (session.user as any).id || session.user.email;
-    const { repoName, action, data } = await request.json() as MetaRequest;
+    const body = await request.json();
+    const repoName = await resolveRepoName(body.repoName || '');
+    const action = body.action;
+
+    const data = body.data || body; // Support both nested {data: {}} and flat body
 
     if (!repoName || !action) return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
 
@@ -53,10 +60,41 @@ export async function POST(request: Request) {
         await ensureTables();
 
         if (action === 'tag') {
-            const tagsString = JSON.stringify(data.tags || []);
+            const tagsSource = data.tags || [];
+            const tagsString = typeof tagsSource === 'string' ? tagsSource : JSON.stringify(tagsSource);
             await updateRepoTags(repoName, tagsString, userId, data);
+
+            // Audit Log
+            const performer = await resolvePerformer(request, session);
+            await logSecurityEvent(
+                'Repository Edit',
+                getIdentity(request, performer.email || session.user.email),
+                'INFO',
+                {
+                    moduleName: repoName,
+                    customName: data.customName,
+                    tags: tagsString,
+                    changes: `Updated store metadata for "${repoName}": Name set to "${data.customName || repoName}", Tags: ${tagsString}`,
+                    performerUsername: performer.username,
+                    editorName: performer.username,
+                    affectedUser: performer.username
+                }
+            );
         } else if (action === 'claim') {
             await claimRepo(repoName, userId);
+
+            // Audit Log
+            const performer = await resolvePerformer(request, session);
+            await logSecurityEvent(
+                'Module Claimed',
+                getIdentity(request, performer.email || session.user.email),
+                'WARNING',
+                {
+                    moduleName: repoName,
+                    changes: `User "${performer.username}" claimed ownership of module "${repoName}".`,
+                    performerUsername: performer.username
+                }
+            );
         } else if (action === 'like') {
             await toggleUserInteraction(userId, repoName, 'isLiked');
             await updateRepoCounts(repoName);
@@ -127,7 +165,7 @@ async function getRepoMeta(repo: string) {
         const res: any[] = await db.$queryRawUnsafe(`
             SELECT "repoName", "tags", "imageUrl", "customName", "additionalInfo", "likeCount", "wishlistCount", "owner"
             FROM "StoreMetadata" 
-            WHERE "repoName" = $1
+            WHERE LOWER("repoName") = LOWER($1)
             LIMIT 1
         `, repo);
 
@@ -216,7 +254,7 @@ async function updateRepoTags(repo: string, tags: string, userId: string, data: 
 
     // Explicit check for existence and owner
     const existing: any[] = await db.$queryRawUnsafe(`
-        SELECT "repoName", "owner" FROM "StoreMetadata" WHERE "repoName" = $1
+        SELECT "repoName", "owner" FROM "StoreMetadata" WHERE LOWER("repoName") = LOWER($1)
     `, repo);
 
     if (existing.length === 0) {
@@ -227,17 +265,18 @@ async function updateRepoTags(repo: string, tags: string, userId: string, data: 
         );
     } else {
         const owner = existing[0].owner;
+        const dbRepoName = existing[0].repoName; // Use the exact name stored in DB
         if (!owner || owner === 'null' || owner === '') {
-            console.log(`[Store] Claiming ownerless module: ${repo}`);
+            console.log(`[Store] Claiming ownerless module: ${dbRepoName}`);
             await db.$executeRawUnsafe(
                 `UPDATE "StoreMetadata" SET "tags" = $2, "imageUrl" = $3, "customName" = $4, "additionalInfo" = $5, "owner" = $6 WHERE "repoName" = $1`,
-                repo, tags, imageUrl, customName, additionalInfo, userId
+                dbRepoName, tags, imageUrl, customName, additionalInfo, userId
             );
         } else {
-            console.log(`[Store] Updating existing module: ${repo}`);
+            console.log(`[Store] Updating existing module: ${dbRepoName}`);
             await db.$executeRawUnsafe(
                 `UPDATE "StoreMetadata" SET "tags" = $2, "imageUrl" = $3, "customName" = $4, "additionalInfo" = $5 WHERE "repoName" = $1`,
-                repo, tags, imageUrl, customName, additionalInfo
+                dbRepoName, tags, imageUrl, customName, additionalInfo
             );
         }
     }

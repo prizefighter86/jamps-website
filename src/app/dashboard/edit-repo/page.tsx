@@ -1,16 +1,20 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Search, Edit, Package, X, Save, Upload, Lock, Trash2, FileText, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Search, Settings, Package, X, Upload, Lock, Trash2, FileText, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSession } from 'next-auth/react';
 
 interface Repository {
     name: string;
+    originalName: string; // The real GitHub repo name
     description: string;
     url: string;
     updated_at: string;
     tech: string;
+    isOwner: boolean;
+    hasOwner: boolean;
+    ownerId?: string;
     metadata?: {
         owner?: string;
         customName?: string;
@@ -58,32 +62,20 @@ export default function EditRepoPage() {
     const fetchData = async () => {
         try {
             setLoading(true);
-            const [repoRes, metaRes] = await Promise.all([
-                fetch('/api/developer/repos'),
-                fetch('/api/store/metadata')
-            ]);
+            const timestamp = new Date().getTime();
+            const repoRes = await fetch(`/api/developer/repos?t=${timestamp}`);
 
-            if (!repoRes.ok) throw new Error('Failed to fetch repositories');
+            if (!repoRes.ok) {
+                const errorData = await repoRes.json().catch(() => ({}));
+                console.error('API Error:', repoRes.status, errorData);
+                if (repoRes.status === 401) {
+                    alert('Session expired or invalid. Please log out and log back in.');
+                }
+                throw new Error(errorData.error || `Failed to fetch repositories (${repoRes.status})`);
+            }
 
             const repoData: Repository[] = await repoRes.json();
-            const metaData = metaRes.ok ? await metaRes.json() : { metadata: [] };
-
-            // Merge metadata
-            const enriched = repoData.map(repo => {
-                const meta = metaData.metadata?.find((m: any) => m.repoName === repo.name) || {};
-                return {
-                    ...repo,
-                    metadata: {
-                        owner: meta.owner || null,
-                        customName: meta.customName || null,
-                        additionalInfo: meta.additionalInfo || null,
-                        imageUrl: meta.imageUrl || null,
-                        tags: meta.tags || []
-                    }
-                };
-            });
-
-            setRepos(enriched);
+            setRepos(repoData);
         } catch (error) {
             console.error('Error fetching data:', error);
         } finally {
@@ -94,10 +86,14 @@ export default function EditRepoPage() {
     const fetchFiles = async (repoName: string) => {
         setLoadingFiles(true);
         try {
-            const res = await fetch(`/api/developer/repos/${repoName}/contents`);
+            const res = await fetch(`/api/developer/repos/${repoName}/contents?t=${new Date().getTime()}`);
             if (res.ok) {
                 const data = await res.json();
-                if (data.items) setRepoFiles(data.items);
+                if (Array.isArray(data)) {
+                    setRepoFiles(data);
+                } else if (data && data.items) {
+                    setRepoFiles(data.items);
+                }
             }
         } catch (e) {
             console.error('Failed to fetch files', e);
@@ -111,66 +107,24 @@ export default function EditRepoPage() {
     }, [session]);
 
     const handleEdit = (repo: Repository) => {
+        if (repo.hasOwner && !repo.isOwner) {
+            alert("Security Violation: Access Denied. You do not own this repository artifact.");
+            return;
+        }
+
         setSelectedRepo(repo);
         setEditForm({
-            customName: repo.metadata?.customName || repo.name, // Default to repo name if custom not set
-            description: repo.description || repo.metadata?.additionalInfo || '',
+            customName: repo.name, // The backend now provides the display name in the 'name' field
+            description: repo.description || '',
         });
         setPendingUploads([]);
         setPendingDeletes([]);
         setConfirmDelete(false);
-        fetchFiles(repo.name);
+        fetchFiles(repo.originalName); // Pass original GitHub name
         setIsEditing(true);
     };
 
-    const handleSaveMetadata = async () => {
-        if (!selectedRepo) return;
-        setIsSaving(true);
-
-        try {
-            // 1. Update Store Metadata (Custom Display Name)
-            await fetch('/api/store/metadata', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    repoName: selectedRepo.name,
-                    action: 'tag',
-                    data: {
-                        customName: editForm.customName,
-                        additionalInfo: editForm.description, // Sync desc to additional info
-                        // Preserve others
-                        tags: selectedRepo.metadata?.tags,
-                        imageUrl: selectedRepo.metadata?.imageUrl
-                    }
-                })
-            });
-
-            // 2. Update GitHub Repository (Metadata + Files + Deletions)
-            // Consolidated Batch Update
-            await fetch(`/api/developer/repos/${selectedRepo.name}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    description: editForm.description,
-                    files: pendingUploads.length > 0 ? pendingUploads : undefined,
-                    deletions: pendingDeletes.length > 0 ? pendingDeletes : undefined
-                })
-            });
-
-            await fetchData(); // Refresh list
-            setIsEditing(false);
-            setSelectedRepo(null);
-            setPendingUploads([]);
-            setPendingDeletes([]);
-        } catch (error) {
-            console.error('Save failed', error);
-            alert('Failed to save changes.');
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (!selectedRepo || !e.target.files?.[0]) return;
         setUploadingFile(true);
         const file = e.target.files[0];
@@ -218,14 +172,53 @@ export default function EditRepoPage() {
         }
     };
 
+    const removePendingUpload = (index: number) => {
+        setPendingUploads(prev => prev.filter((_, i) => i !== index));
+        // Also remove from repoFiles if it was added there as a PENDING file
+        setRepoFiles(prev => prev.filter(f => f.sha !== 'PENDING' || f.path !== pendingUploads[index].path));
+    };
+
+
+    const handleSave = async () => {
+        if (!selectedRepo) return;
+        setIsSaving(true);
+        try {
+            const res = await fetch(`/api/developer/repos/${selectedRepo.originalName}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    customName: editForm.customName,
+                    additionalInfo: editForm.description,
+                    files: pendingUploads,
+                    deletions: pendingDeletes
+                })
+            });
+
+            if (res.ok) {
+                setIsEditing(false);
+                setSelectedRepo(null);
+                setPendingUploads([]);
+                setPendingDeletes([]);
+                await fetchData();
+            } else {
+                const data = await res.json();
+                alert(data.error || 'Failed to update tool.');
+            }
+        } catch (e) {
+            console.error('Save failed', e);
+            alert('An error occurred during save.');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
     const handleRepoDelete = async () => {
         if (!selectedRepo) return;
         setIsDeleting(true);
         try {
-            const res = await fetch(`/api/developer/repos/${selectedRepo.name}`, {
+            const res = await fetch(`/api/developer/repos/${selectedRepo.originalName}`, {
                 method: 'DELETE'
             });
-
             if (res.ok) {
                 setIsEditing(false);
                 setSelectedRepo(null);
@@ -240,25 +233,32 @@ export default function EditRepoPage() {
         }
     };
 
-    // User ID determination
-    const currentUserId = (session?.user as any)?.id || session?.user?.email;
-
     const filteredRepos = repos.filter(repo => {
-        const isOwner = repo.metadata?.owner === currentUserId;
-        if (!isOwner) return false;
+        // Strict Server-Side Ownership Check
+        if (!repo.isOwner && repo.hasOwner) return false;
 
         return (
             repo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (repo.metadata?.customName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (repo.description || '').toLowerCase().includes(searchQuery.toLowerCase())
+            repo.originalName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            repo.description.toLowerCase().includes(searchQuery.toLowerCase())
         );
     });
 
     return (
         <div className="max-w-6xl mx-auto min-h-screen">
-            <div className="mb-8 border-b-2 border-dashed border-gray-300 pb-4">
-                <h2 className="text-3xl font-bold text-purple-900 font-heading tracking-tight uppercase">Chapter 4: Repository Management</h2>
-                <p className="text-gray-500 font-body italic mt-2">Modify existing modules or secure local artifacts.</p>
+            <div className="mb-8 border-b-2 border-dashed border-gray-300 pb-4 flex justify-between items-end">
+                <div>
+                    <h2 className="text-3xl font-bold text-purple-900 font-heading tracking-tight uppercase">Manage Your Tools</h2>
+                    <p className="text-gray-500 font-body italic mt-2">Update your tool's settings or remove them from the hub.</p>
+                </div>
+                <button
+                    onClick={fetchData}
+                    disabled={loading}
+                    className="p-3 bg-purple-50 text-purple-600 rounded-xl hover:bg-purple-100 transition-all flex items-center gap-2 text-xs font-black uppercase tracking-widest disabled:opacity-50"
+                >
+                    <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+                    Refresh List
+                </button>
             </div>
 
             {/* Search Bar */}
@@ -266,7 +266,7 @@ export default function EditRepoPage() {
                 <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
                 <input
                     type="text"
-                    placeholder="Search repositories..."
+                    placeholder="Search your tools..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="w-full pl-14 pr-6 py-5 bg-white border border-gray-200 rounded-2xl text-sm font-bold focus:ring-4 focus:ring-purple-100 focus:border-purple-300 transition-all outline-none shadow-sm"
@@ -282,36 +282,34 @@ export default function EditRepoPage() {
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {filteredRepos.map(repo => {
-                        const isOwner = repo.metadata?.owner === currentUserId;
-                        const hasOwner = !!repo.metadata?.owner;
-                        const canEdit = isOwner || !hasOwner; // Can edit if I own it OR if it's unclaimed
-
+                        const canEdit = repo.isOwner || !repo.hasOwner;
                         return (
-                            <div key={repo.name} className={`group bg-white p-6 rounded-2xl shadow-sm border border-gray-100 transition-all duration-300 flex flex-col items-start ${canEdit ? 'hover:border-purple-200 hover:shadow-lg cursor-pointer' : 'opacity-70 cursor-not-allowed'}`}>
+                            <div key={repo.originalName} className={`group bg-white p-6 rounded-2xl shadow-sm border border-gray-100 transition-all duration-300 flex flex-col items-start ${canEdit ? 'hover:border-purple-200 hover:shadow-lg cursor-pointer' : 'opacity-70 cursor-not-allowed'}`}>
                                 <div className="flex items-center gap-4 mb-4 w-full">
                                     <div className={`p-3 rounded-xl transition-colors ${canEdit ? 'bg-purple-50 text-purple-600 group-hover:bg-purple-600 group-hover:text-white' : 'bg-gray-100 text-gray-400'}`}>
                                         <Package size={24} />
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <h3 className={`text-lg font-black truncate transition-colors ${canEdit ? 'text-gray-800 group-hover:text-purple-900' : 'text-gray-500'}`}>
-                                            {repo.metadata?.customName || repo.name}
+                                            {repo.name}
                                         </h3>
                                         <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-widest mt-1">
                                             <span>{repo.tech}</span>
                                             <span className="w-1 h-1 bg-gray-300 rounded-full"></span>
-                                            {hasOwner ? (isOwner ? <span className="text-green-600">Owned by You</span> : <span>Locked</span>) : <span className="text-blue-500">Unclaimed</span>}
+                                            {repo.hasOwner ? (repo.isOwner ? <span className="text-green-600">Owned by You</span> : <span className="text-red-400">Locked</span>) : <span className="text-blue-500">Unclaimed</span>}
+                                            {repo.hasOwner && <span className="text-[8px] opacity-30 select-none">({repo.ownerId?.substring(0, 5)}...)</span>}
                                         </div>
                                     </div>
                                     <button
-                                        onClick={() => canEdit && handleEdit(repo)}
+                                        onClick={(e) => { e.stopPropagation(); canEdit && handleEdit(repo); }}
                                         disabled={!canEdit}
                                         className={`p-2 transition-colors ${canEdit ? 'text-gray-400 hover:text-purple-600' : 'text-gray-300'}`}
                                     >
-                                        {canEdit ? <Edit size={18} /> : <Lock size={18} />}
+                                        {canEdit ? <Settings size={18} /> : <Lock size={18} />}
                                     </button>
                                 </div>
                                 <p className="text-sm text-gray-600 leading-relaxed line-clamp-2 mb-4">
-                                    {repo.description || 'No description provided.'}
+                                    {repo.description}
                                 </p>
                             </div>
                         );
@@ -344,11 +342,11 @@ export default function EditRepoPage() {
                             <div className="p-8 pb-4 border-b border-gray-100 flex justify-between items-center">
                                 <div className="flex items-center gap-4">
                                     <div className="w-12 h-12 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 shadow-inner">
-                                        <Edit size={24} />
+                                        <Settings size={24} />
                                     </div>
                                     <div>
-                                        <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight">Modify Instance</h2>
-                                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">ID: {selectedRepo.name}</p>
+                                        <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight">Tool Settings</h2>
+                                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">ID: {selectedRepo.originalName}</p>
                                     </div>
                                 </div>
                                 <button
@@ -362,15 +360,15 @@ export default function EditRepoPage() {
                             <div className="p-8 overflow-y-auto custom-scrollbar space-y-8 flex-1">
                                 {/* Section 1: Core Metadata */}
                                 <section className="space-y-4">
-                                    <h3 className="text-xs font-black text-purple-900 uppercase tracking-widest border-b border-purple-100 pb-2">Core Registry Data</h3>
+                                    <h3 className="text-xs font-black text-purple-900 uppercase tracking-widest border-b border-purple-100 pb-2">Tool Details</h3>
 
                                     <div className="space-y-2">
-                                        <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Display Name</label>
+                                        <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Tool Name</label>
                                         <input
                                             type="text"
                                             value={editForm.customName}
                                             onChange={(e) => setEditForm(prev => ({ ...prev, customName: e.target.value }))}
-                                            className="w-full px-5 py-3 bg-gray-50 border-none rounded-xl text-sm font-bold focus:ring-2 focus:ring-purple-200 outline-none transition-all"
+                                            className="w-full px-5 py-3 bg-white border border-gray-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-purple-100 focus:border-purple-300 outline-none transition-all"
                                             placeholder="Public Module Name..."
                                         />
                                     </div>
@@ -380,60 +378,57 @@ export default function EditRepoPage() {
                                         <textarea
                                             value={editForm.description}
                                             onChange={(e) => setEditForm(prev => ({ ...prev, description: e.target.value }))}
-                                            className="w-full px-5 py-3 bg-gray-50 border-none rounded-xl text-sm font-medium focus:ring-2 focus:ring-purple-200 outline-none min-h-[100px] resize-none transition-all"
+                                            className="w-full px-5 py-3 bg-white border border-gray-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-purple-100 focus:border-purple-300 outline-none min-h-[100px] resize-none transition-all"
                                             placeholder="What does this module do?"
                                         />
                                     </div>
                                 </section>
 
-                                {/* Section 2: File Manager */}
+                                {/* Section 2: File Management */}
                                 <section className="space-y-4">
                                     <div className="flex justify-between items-end border-b border-purple-100 pb-2">
-                                        <h3 className="text-xs font-black text-purple-900 uppercase tracking-widest">Artifact Contents</h3>
-                                        <label className="cursor-pointer text-[10px] font-black uppercase tracking-widest text-purple-600 hover:bg-purple-50 px-3 py-1 rounded-lg transition-colors flex items-center gap-2">
-                                            {uploadingFile ? <div className="w-3 h-3 border-2 border-purple-600 border-t-transparent rounded-full animate-spin"></div> : <Upload size={14} />}
-                                            Upload File
+                                        <h3 className="text-xs font-black text-purple-900 uppercase tracking-widest">Repository Artifacts</h3>
+                                        <label className="flex items-center gap-2 px-3 py-1.5 bg-purple-600 text-white rounded-lg text-[10px] font-black uppercase tracking-widest cursor-pointer hover:bg-purple-700 transition-all shadow-sm">
+                                            <Upload size={12} /> Add File
                                             <input type="file" className="hidden" onChange={handleFileUpload} disabled={uploadingFile} />
                                         </label>
                                     </div>
 
-                                    <div className="bg-gray-50 rounded-xl border border-gray-100 overflow-hidden min-h-[150px]">
+                                    <div className="space-y-2 max-h-[300px] overflow-y-auto px-1 custom-scrollbar">
                                         {loadingFiles ? (
-                                            <div className="flex items-center justify-center h-[150px] text-gray-400 gap-2">
-                                                <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin"></div>
-                                                <span className="text-xs font-bold uppercase">Scanning...</span>
+                                            <div className="py-8 flex flex-col items-center justify-center opacity-30">
+                                                <RefreshCw size={24} className="animate-spin text-purple-600 mb-2" />
+                                                <p className="text-[10px] font-bold uppercase tracking-widest">Accessing Remote Files...</p>
                                             </div>
                                         ) : repoFiles.length === 0 ? (
-                                            <div className="flex flex-col items-center justify-center h-[150px] text-gray-400 gap-2">
-                                                <Package opacity={0.3} />
-                                                <span className="text-xs font-bold uppercase">Empty Repository</span>
+                                            <div className="py-8 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200">
+                                                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">No artifacts found</p>
                                             </div>
                                         ) : (
-                                            <div className="divide-y divide-gray-200/50">
-                                                {repoFiles.map((file) => (
-                                                    <div key={file.sha} className="flex items-center justify-between p-3 hover:bg-white transition-colors group">
-                                                        <div className="flex items-center gap-3 overflow-hidden">
-                                                            <div className="p-2 bg-white rounded-lg shadow-sm text-purple-500">
-                                                                {file.type === 'dir' ? <Package size={16} /> : <FileText size={16} />}
-                                                            </div>
-                                                            <div className="min-w-0">
-                                                                <p className="text-xs font-bold text-gray-700 truncate">{file.name}</p>
-                                                                <p className="text-[10px] text-gray-400 font-mono">{(file.size / 1024).toFixed(1)} KB</p>
-                                                            </div>
+                                            repoFiles.map((file, i) => (
+                                                <div key={i} className="flex items-center justify-between p-3 bg-white border border-gray-100 rounded-xl hover:border-purple-200 transition-all group">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        {file.type === 'dir' ? <Package size={16} className="text-purple-400" /> : <FileText size={16} className="text-gray-400" />}
+                                                        <div className="min-w-0">
+                                                            <p className={`text-xs font-bold truncate ${file.sha === 'PENDING' ? 'text-green-600' : 'text-gray-700'}`}>
+                                                                {file.name}
+                                                                {file.sha === 'PENDING' && <span className="ml-2 text-[8px] italic opacity-70">(New)</span>}
+                                                            </p>
+                                                            <p className="text-[8px] font-bold text-gray-400 uppercase tracking-widest">{(file.size / 1024).toFixed(1)} KB</p>
                                                         </div>
-                                                        <button
-                                                            onClick={() => handleFileDelete(file)}
-                                                            className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-0 group-hover:opacity-100"
-                                                            title="Delete File"
-                                                        >
-                                                            <Trash2 size={14} />
-                                                        </button>
                                                     </div>
-                                                ))}
-                                            </div>
+                                                    <button
+                                                        onClick={() => handleFileDelete(file)}
+                                                        className="p-2 text-gray-300 hover:text-red-500 transition-colors"
+                                                    >
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                </div>
+                                            ))
                                         )}
                                     </div>
                                 </section>
+
 
                                 {/* Section 3: Danger Zone */}
                                 <section className="pt-6 border-t border-gray-100">
@@ -442,7 +437,7 @@ export default function EditRepoPage() {
                                             onClick={() => setConfirmDelete(true)}
                                             className="w-full py-3 bg-red-50 text-red-600 font-black text-xs uppercase tracking-widest rounded-xl hover:bg-red-100 transition-colors flex items-center justify-center gap-2"
                                         >
-                                            <Trash2 size={16} /> Delete Repository
+                                            <Trash2 size={16} /> Remove Tool
                                         </button>
                                     ) : (
                                         <div className="bg-red-50 p-4 rounded-xl text-center space-y-3">
@@ -474,18 +469,28 @@ export default function EditRepoPage() {
                             {/* Footer */}
                             <div className="p-6 border-t border-gray-100 bg-gray-50/50 flex gap-4">
                                 <button
-                                    onClick={() => setIsEditing(false)}
-                                    className="flex-1 py-4 rounded-xl font-black text-[11px] uppercase tracking-widest text-gray-400 hover:bg-white hover:text-gray-600 transition-colors shadow-sm hover:shadow"
+                                    onClick={() => setConfirmDelete(true)}
+                                    className="p-4 bg-red-50 text-red-600 rounded-2xl hover:bg-red-100 transition-all flex items-center justify-center shadow-sm"
+                                    title="Remove Tool"
                                 >
-                                    Cancel
+                                    <Trash2 size={24} />
                                 </button>
                                 <button
-                                    onClick={handleSaveMetadata}
+                                    onClick={handleSave}
                                     disabled={isSaving}
-                                    className="flex-1 py-4 bg-purple-900 text-white rounded-xl font-black text-[11px] uppercase tracking-widest hover:bg-purple-800 transition-all shadow-lg shadow-purple-900/20 flex items-center justify-center gap-3 disabled:opacity-50"
+                                    className="flex-1 py-4 bg-purple-600 hover:bg-purple-700 text-white rounded-2xl font-black text-sm uppercase tracking-widest shadow-lg shadow-purple-100 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
                                 >
-                                    <Save size={18} />
-                                    {isSaving ? 'Saving...' : 'Save Changes'}
+                                    {isSaving ? (
+                                        <>
+                                            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                                            <span>Saving Changes...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <CheckCircle2 size={20} />
+                                            <span>Commit Changes</span>
+                                        </>
+                                    )}
                                 </button>
                             </div>
                         </motion.div>

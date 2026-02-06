@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '../../../lib/auth';
 import db from '../../../lib/db';
 import { logSecurityEvent } from '../../../lib/audit';
+import { sendWhatsApp } from '../../../lib/whatsapp';
 
 export async function POST(request: Request) {
     const session = await getServerSession(authOptions);
@@ -58,6 +59,21 @@ export async function POST(request: Request) {
             });
         } else {
             console.log("Mock Email Sent:", { productName, user: session.user.email });
+        }
+
+        // 3. Confirm via WhatsApp (Resilient Fetch)
+        try {
+            const results = await db.$queryRawUnsafe(
+                'SELECT "phoneNumber" FROM "User" WHERE id = $1 LIMIT 1',
+                (session.user as any).id
+            ) as any[];
+
+            if (results[0]?.phoneNumber) {
+                const waMsg = `📬 JAMPS REGISTRY: Your request for "${productName}" has been received. You will be notified of any status updates.`;
+                await sendWhatsApp(results[0].phoneNumber, waMsg);
+            }
+        } catch (waErr) {
+            console.error('[Request Submission WA] Failed:', waErr);
         }
 
         return NextResponse.json({ message: 'Request submitted successfully' });

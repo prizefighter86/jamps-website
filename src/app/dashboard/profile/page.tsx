@@ -19,7 +19,8 @@ export default function UserProfilePage() {
         website: '',
         avatarUrl: '',
         githubUrl: '',
-        skills: ''
+        skills: '',
+        phoneNumber: '',
     });
 
     const [uploading, setUploading] = useState(false);
@@ -80,7 +81,8 @@ export default function UserProfilePage() {
                     website: data.website || '',
                     avatarUrl: data.avatarUrl || '',
                     githubUrl: data.githubUrl || '',
-                    skills: data.skills || ''
+                    skills: data.skills || '',
+                    phoneNumber: data.phoneNumber || ''
                 });
             }
         } catch (error) {
@@ -206,8 +208,8 @@ export default function UserProfilePage() {
                     <div className="bg-white/60 backdrop-blur-md border border-gray-900/5 p-8 rounded-3xl shadow-sm">
                         <div className="mb-8 flex justify-between items-center">
                             <div>
-                                <h2 className="text-2xl font-bold text-gray-900 font-heading">Personal Dossier</h2>
-                                <p className="text-gray-500 text-sm">Update your public identity within the JAMPS network.</p>
+                                <h2 className="text-2xl font-bold text-gray-900 font-heading">Your Profile</h2>
+                                <p className="text-gray-500 text-sm">Update your information so others can find you.</p>
                             </div>
                             <button
                                 onClick={handleManualRefresh}
@@ -232,7 +234,7 @@ export default function UserProfilePage() {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-xs font-black text-gray-400 uppercase tracking-widest pl-1">Avatar URL</label>
+                                    <label className="text-xs font-black text-gray-400 uppercase tracking-widest pl-1">Profile Photo (URL)</label>
                                     <input
                                         type="text"
                                         value={formData.avatarUrl}
@@ -299,6 +301,18 @@ export default function UserProfilePage() {
                                 </div>
                             </div>
 
+                            <div className="space-y-2">
+                                <label className="text-xs font-black text-gray-400 uppercase tracking-widest pl-1">Phone Number (WhatsApp)</label>
+                                <input
+                                    type="text"
+                                    value={formData.phoneNumber}
+                                    onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                                    className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:border-purple-500 outline-none transition-all font-body"
+                                    placeholder="+1234567890"
+                                />
+                                <p className="text-[10px] text-gray-400 italic pl-1">Include country code (e.g., +1 for USA) to receive important notifications.</p>
+                            </div>
+
                             {message.text && (
                                 <motion.div
                                     initial={{ opacity: 0, y: 10 }}
@@ -308,7 +322,6 @@ export default function UserProfilePage() {
                                     {message.text}
                                 </motion.div>
                             )}
-
                             <button
                                 type="submit"
                                 disabled={saving}
@@ -319,7 +332,7 @@ export default function UserProfilePage() {
                                 ) : (
                                     <>
                                         <Save className="w-5 h-5" />
-                                        <span>Update Profile</span>
+                                        <span>Save & Sync Identity</span>
                                     </>
                                 )}
                             </button>
@@ -327,6 +340,6 @@ export default function UserProfilePage() {
                     </div>
                 </div>
             </div>
-        </div>
+        </div >
     );
 }

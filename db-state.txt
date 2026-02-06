@@ -1,0 +1,4 @@
+--- FETCHING ALL RECORDS ---
+Total Users: 1
+User: ID=cml96v94o0025h0c6ci2smmgb, Email="aadiljm2007@gmail.com", Username="Aadiljm"
+Total Developers: 0

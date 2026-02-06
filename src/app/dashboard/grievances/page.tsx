@@ -53,27 +53,27 @@ export default function GrievancePage() {
         <div className="max-w-4xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
             <header className="flex justify-between items-center border-b border-gray-100 pb-6">
                 <div>
-                    <h1 className="text-4xl font-bold font-heading tracking-tight text-gray-900 mb-2 uppercase">Grievance Terminal</h1>
-                    <p className="text-gray-500 text-sm">Official channel for reporting security concerns or operative disputes.</p>
+                    <h1 className="text-4xl font-bold font-heading tracking-tight text-gray-900 mb-2 uppercase">Developer Support</h1>
+                    <p className="text-gray-500 text-sm">Facing an issue? Describe the problem below and our developers will look into it.</p>
                 </div>
-                <div className="px-4 py-2 bg-red-50 text-red-600 rounded-full text-[10px] font-black uppercase tracking-widest border border-red-100 flex items-center gap-2">
-                    <AlertTriangle className="w-3 h-3" /> Secure Line Active
+                <div className="px-4 py-2 bg-purple-50 text-purple-600 rounded-full text-[10px] font-black uppercase tracking-widest border border-purple-100 flex items-center gap-2">
+                    <CheckCircle2 className="w-3 h-3" /> Developers Online
                 </div>
             </header>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 <div className="md:col-span-1 space-y-6">
                     <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm">
-                        <h3 className="font-black text-xs uppercase tracking-widest text-gray-400 mb-4">Protocol Notice</h3>
+                        <h3 className="font-black text-xs uppercase tracking-widest text-gray-400 mb-4">Report Tip</h3>
                         <p className="text-sm text-gray-600 leading-relaxed italic">
-                            "All grievances are forensically recorded in the security ledger. False reports or unauthorized access attempts will be flagged for immediate review."
+                            "When reporting a bug, try to describe how it happened. Our developers use these details to fix the issue faster."
                         </p>
                     </div>
-                    <div className="bg-red-600 p-6 rounded-3xl text-white shadow-xl shadow-red-100">
+                    <div className="bg-purple-600 p-6 rounded-3xl text-white shadow-xl shadow-purple-100">
                         <MessageSquare className="w-8 h-8 mb-4 opacity-50" />
-                        <h4 className="font-bold text-lg mb-1">Direct Review</h4>
-                        <p className="text-xs text-red-100 leading-relaxed opacity-80">
-                            Your message will be transmitted directly to the JAMPS Administration Hub for urgent assessment.
+                        <h4 className="font-bold text-lg mb-1">Direct to Devs</h4>
+                        <p className="text-xs text-purple-100 leading-relaxed opacity-80">
+                            Your report is sent directly to the developers responsible for the JAMPS ecosystem for technical review.
                         </p>
                     </div>
                 </div>
@@ -93,20 +93,20 @@ export default function GrievancePage() {
                                 <div className="w-20 h-20 bg-green-50 rounded-full flex items-center justify-center mb-6 text-green-500 shadow-lg shadow-green-100">
                                     <Send className="w-10 h-10" />
                                 </div>
-                                <h4 className="font-heading text-2xl text-gray-900 uppercase tracking-tighter font-black">Transmission Logged</h4>
-                                <p className="text-gray-500 font-body mt-3 max-w-xs mx-auto">Your grievance has been forensically stamped and pushed to the security ledger.</p>
+                                <h4 className="font-heading text-2xl text-gray-900 uppercase tracking-tighter font-black">Issue Reported</h4>
+                                <p className="text-gray-500 font-body mt-3 max-w-xs mx-auto">Thanks for the heads up! Our developers have received your report and will investigate the issue.</p>
                                 <button
                                     onClick={() => setStatus('idle')}
                                     className="mt-8 px-8 py-3 bg-gray-900 text-white rounded-full text-xs font-bold uppercase tracking-widest hover:bg-black transition-all shadow-lg"
                                 >
-                                    Log Another
+                                    Log Another Message
                                 </button>
                             </motion.div>
                         ) : (
                             <form onSubmit={handleSubmit} className="space-y-6 relative z-10">
                                 <div className="space-y-4">
                                     <div>
-                                        <label className="block text-gray-400 text-[10px] font-black uppercase tracking-[0.2em] mb-2 pl-1">Urgency Level</label>
+                                        <label className="block text-gray-400 text-[10px] font-black uppercase tracking-[0.2em] mb-2 pl-1">How urgent is this?</label>
                                         <div className="flex gap-2">
                                             {['NORMAL', 'URGENT', 'CRITICAL'].map(level => (
                                                 <button
@@ -125,25 +125,25 @@ export default function GrievancePage() {
                                     </div>
 
                                     <div>
-                                        <label className="block text-gray-400 text-[10px] font-black uppercase tracking-[0.2em] mb-2 pl-1">Subject Header</label>
+                                        <label className="block text-gray-400 text-[10px] font-black uppercase tracking-[0.2em] mb-2 pl-1">What is this about?</label>
                                         <input
                                             type="text"
                                             value={subject}
                                             onChange={(e) => setSubject(e.target.value)}
                                             className="w-full px-5 py-4 bg-gray-50 border border-gray-100 rounded-2xl focus:outline-none focus:border-red-500 focus:bg-white transition-all font-bold text-gray-900"
-                                            placeholder="Nature of the grievance..."
+                                            placeholder="Example: Can't download product..."
                                             required
                                         />
                                     </div>
 
                                     <div>
-                                        <label className="block text-gray-400 text-[10px] font-black uppercase tracking-[0.2em] mb-2 pl-1">Detailed Message</label>
+                                        <label className="block text-gray-400 text-[10px] font-black uppercase tracking-[0.2em] mb-2 pl-1">Tell us more</label>
                                         <textarea
                                             value={message}
                                             onChange={(e) => setMessage(e.target.value)}
                                             rows={6}
                                             className="w-full px-5 py-4 bg-gray-50 border border-gray-100 rounded-2xl focus:outline-none focus:border-red-500 focus:bg-white transition-all text-gray-700 leading-relaxed resize-none font-medium"
-                                            placeholder="Provide a comprehensive breakdown of the incident..."
+                                            placeholder="Describe what happened..."
                                             required
                                         />
                                     </div>
@@ -157,9 +157,9 @@ export default function GrievancePage() {
                                         id="submit-grievance"
                                     >
                                         {status === 'loading' ? (
-                                            <>Encrypting Transmission...</>
+                                            <>Submitting Report...</>
                                         ) : (
-                                            <>Transmit to Administration</>
+                                            <>Submit to Developers</>
                                         )}
                                     </button>
                                 </div>
@@ -171,11 +171,11 @@ export default function GrievancePage() {
 
             {/* Status Ledger */}
             <div className="space-y-4">
-                <h3 className="font-black text-xs uppercase tracking-widest text-gray-400 pl-1">Forensic Status Ledger</h3>
+                <h3 className="font-black text-xs uppercase tracking-widest text-gray-400 pl-1">Your Message History</h3>
                 <div className="grid grid-cols-1 gap-4">
                     {history.length === 0 ? (
                         <div className="bg-white/50 border border-dashed border-gray-200 p-8 rounded-[2rem] text-center">
-                            <p className="text-gray-400 text-sm font-medium">No previous transmissions detected on this account.</p>
+                            <p className="text-gray-400 text-sm font-medium">You haven't sent any messages yet.</p>
                         </div>
                     ) : (
                         history.map((item, i) => (
@@ -193,8 +193,8 @@ export default function GrievancePage() {
                                             {item.urgency}
                                         </span>
                                         <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest ${item.status === 'resolved' ? 'bg-green-500 text-white' :
-                                                item.status === 'in-progress' ? 'bg-blue-500 text-white' :
-                                                    'bg-amber-500 text-white'
+                                            item.status === 'in-progress' ? 'bg-blue-500 text-white' :
+                                                'bg-amber-500 text-white'
                                             }`}>
                                             {item.status || 'pending'}
                                         </span>
@@ -207,8 +207,8 @@ export default function GrievancePage() {
                                     <div className="mt-4 pt-4 border-t border-green-50 flex items-center gap-3 text-green-600 bg-green-50/50 -mx-6 -mb-6 p-6">
                                         <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
                                         <div>
-                                            <p className="font-black text-[10px] uppercase tracking-widest leading-none mb-1">Response Acknowledged</p>
-                                            <p className="text-sm font-bold">Your grievances have been taken into account. Forensic resolution confirmed.</p>
+                                            <p className="font-black text-[10px] uppercase tracking-widest leading-none mb-1">Message Resolved</p>
+                                            <p className="text-sm font-bold">This issue has been taken care of. Thanks for your patience!</p>
                                         </div>
                                     </div>
                                 )}

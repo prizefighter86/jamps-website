@@ -3,64 +3,129 @@ import { Octokit } from 'octokit';
 import { logSecurityEvent, getIdentity, resolvePerformer } from '@/lib/audit';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { sendWhatsApp } from '@/lib/whatsapp';
+import db from '@/lib/db';
 
-export async function GET() {
-    const token = process.env.GITHUB_TOKEN;
-    const org = process.env.GITHUB_ORG || 'JAMPS-Ltd';
-
-    if (!token) {
-        return NextResponse.json({ error: 'GITHUB_TOKEN is not configured' }, { status: 500 });
-    }
-
+export async function GET(request: Request) {
     try {
-        const octokit = new Octokit({ auth: token });
+        const session = await getServerSession(authOptions);
+        const devEmailHeader = request.headers.get('x-developer-email');
 
-        // Fetch organization repositories
-        const { data: repositories } = await octokit.request('GET /orgs/{org}/repos', {
-            org: org,
-            sort: 'updated',
-            per_page: 50
-        });
+        console.log('[API Repos] Auth Check:', { hasSession: !!session, devEmail: devEmailHeader });
 
-        // Fetch local metadata to overlay (custom names, descriptions)
-        let metaMap: Record<string, any> = {};
-        try {
-            const { db } = await import('@/lib/db');
-            const meta: any[] = await db.$queryRawUnsafe(`SELECT "repoName", "customName", "additionalInfo", "imageUrl" FROM "StoreMetadata"`);
-            meta.forEach(m => {
-                metaMap[m.repoName] = m;
-            });
-        } catch (dbErr) {
-            console.warn('Failed to fetch local metadata overlays:', dbErr);
+        // Dual Auth: Allow NextAuth session OR Developer Header
+        if (!session?.user && !devEmailHeader) {
+            console.warn('[API Repos] Unauthorized access attempt');
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        // Filter out system repositories
-        const blacklisted = ['jmaps_preview', 'jamps_identity', 'identity-assets'];
+        const currentUserId = (session?.user as any)?.id || 'DEV_OVERRIDE';
+        const currentUserEmail = session?.user?.email || devEmailHeader;
+        const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
+        const org = process.env.GITHUB_ORG || 'JAMPS-Ltd';
+
+        if (!process.env.GITHUB_TOKEN) {
+            console.error('[API Repos] GITHUB_TOKEN is missing');
+            throw new Error('GITHUB_TOKEN not configured');
+        }
+
+        // 1. Fetch GitHub Repos
+        console.log(`[API Repos] Fetching from Org: ${org}`);
+        let repositories;
+        try {
+            const result = await octokit.rest.repos.listForOrg({
+                org,
+                type: 'all',
+                sort: 'updated',
+                per_page: 100
+            });
+            repositories = result.data;
+            console.log(`[API Repos] Successfully fetched ${repositories.length} repos`);
+        } catch (gitErr: any) {
+            console.error('[API Repos] GitHub API Error:', gitErr.message);
+            return NextResponse.json({
+                error: 'GitHub connection failed',
+                details: gitErr.message
+            }, { status: 502 });
+        }
+
+        // 2. Fetch ALL Local Metadata for mapping
+        let metaDocs: any[] = [];
+        try {
+            const { db } = await import('@/lib/db');
+            metaDocs = await db.$queryRawUnsafe(`
+                SELECT "repoName", "customName", "additionalInfo", "imageUrl", "owner" 
+                FROM "StoreMetadata"
+            `);
+        } catch (dbErr) {
+            console.error('[API Repos] Database Metadata Fetch Failed:', dbErr);
+        }
+
+        // 3. Robust Identity Resolver
+        // We match ownership by User ID (preferred) or legacy Email
+        const isOwnerOf = (meta: any) => {
+            if (!meta || !meta.owner) return false;
+            const owner = String(meta.owner).toLowerCase();
+            return owner === String(currentUserId).toLowerCase() || owner === String(currentUserEmail).toLowerCase();
+        };
+
+        const metaMap = new Map();
+        metaDocs.forEach(m => {
+            metaMap.set(m.repoName.toLowerCase(), m);
+        });
+
+        // Fetch all users and developers for identity resolution (cached for this request)
+        const developers = await db.developer.findMany({ select: { username: true, email: true, name: true } });
+        const users = await db.user.findMany({ select: { username: true, email: true, name: true, id: true } });
+
+        const resolveAuthorName = (owner: string | null) => {
+            if (!owner || owner === 'null' || owner === '') return 'JAMPS System';
+            const ownerLower = owner.toLowerCase();
+
+            // Check Devs
+            const dev = developers.find(d => d.email.toLowerCase() === ownerLower || d.username.toLowerCase() === ownerLower);
+            if (dev) return dev.name || dev.username;
+
+            // Check Users
+            const user = users.find(u => u.email.toLowerCase() === ownerLower || u.username.toLowerCase() === ownerLower || u.id.toLowerCase() === ownerLower);
+            if (user) return user.name || user.username;
+
+            return owner.includes('@') ? owner.split('@')[0] : owner;
+        };
+
+        // 4. Filter & Enrich
+        const systemRepos = ['jmaps_preview', 'jamps_identity', 'identity-assets', 'jamps-config'];
         const formattedRepos = repositories
-            .filter((repo: any) => !blacklisted.includes(repo.name.toLowerCase()))
+            .filter((repo: any) => !systemRepos.includes(repo.name.toLowerCase()))
             .map((repo: any) => {
-                const meta = metaMap[repo.name] || {};
+                const meta = metaMap.get(repo.name.toLowerCase()) || {};
+                const isOwner = isOwnerOf(meta);
+                const rawOwner = meta.owner === 'null' ? null : (meta.owner || null);
+                const hasOwner = !!rawOwner;
+
                 return {
-                    name: meta.customName || repo.name, // Prefer custom name
+                    name: meta.customName || repo.name,
                     originalName: repo.name,
-                    status: repo.archived ? 'Archived' : 'Healthy',
-                    branch: repo.default_branch,
-                    commits: 0,
-                    tech: repo.language || 'Misc',
+                    isOwner: isOwner,
+                    hasOwner: hasOwner,
+                    ownerId: rawOwner,
+                    authorName: resolveAuthorName(rawOwner),
+                    tech: repo.language || 'HTML/JS',
+                    description: meta.additionalInfo || repo.description || 'No description provided.',
                     updated_at: repo.updated_at,
-                    description: meta.additionalInfo || repo.description, // Prefer local description
                     url: repo.html_url,
-                    imageUrl: meta.imageUrl
+                    imageUrl: meta.imageUrl || null,
+                    status: repo.private ? 'Private' : 'Public'
                 };
             });
 
+        // Sort: Owner's repos first
+        formattedRepos.sort((a, b) => (b.isOwner ? 1 : 0) - (a.isOwner ? 1 : 0));
+
         return NextResponse.json(formattedRepos);
     } catch (error: any) {
-        console.error('Error fetching GitHub repos:', error);
-        return NextResponse.json({
-            error: 'Failed to fetch repositories',
-            details: error.message
-        }, { status: 500 });
+        console.error('[API Repos] Critical Error:', error);
+        return NextResponse.json({ error: 'Failed to synchronize repository index' }, { status: 500 });
     }
 }
 
@@ -111,6 +176,7 @@ export async function POST(request: Request) {
 
         const session = await getServerSession(authOptions);
         const performer = await resolvePerformer(request, session);
+
         await logSecurityEvent(
             'Repository Addition',
             getIdentity(request, performer.email || session?.user?.email || 'dev-console'),
@@ -129,6 +195,24 @@ export async function POST(request: Request) {
                 affectedUser: performer.username
             }
         );
+
+        // 2. WhatsApp Notification (New)
+        try {
+            // Robust fetch via raw SQL to bypass client sync issues
+            const results = await db.$queryRawUnsafe(`
+                SELECT "phoneNumber" FROM "Developer" WHERE email = $1
+                UNION
+                SELECT "phoneNumber" FROM "User" WHERE email = $1
+                LIMIT 1
+            `, performer.email) as any[];
+
+            if (results[0]?.phoneNumber) {
+                const waBody = `📦 JAMPS REGISTRY: Success! New product "${name}" has been registered. It is now live in the store.`;
+                await sendWhatsApp(results[0].phoneNumber, waBody);
+            }
+        } catch (waErr) {
+            console.error('[Creation WhatsApp] Failed:', waErr);
+        }
 
         return NextResponse.json({
             message: 'Repository created successfully',

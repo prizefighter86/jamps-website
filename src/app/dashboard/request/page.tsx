@@ -52,8 +52,8 @@ export default function RequestPage() {
         <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-12 animate-in fade-in slide-in-from-bottom-4 duration-700">
             <div className="lg:col-span-2 space-y-8">
                 <div className="border-b-2 border-dashed border-gray-300 pb-4">
-                    <h2 className="text-3xl font-bold text-purple-900 font-heading tracking-tight uppercase">Chapter 2: Request Form</h2>
-                    <p className="text-gray-500 font-body italic mt-2">Submit a requisition order for new tooling.</p>
+                    <h2 className="text-3xl font-bold text-purple-900 font-heading tracking-tight uppercase">Chapter 2: Feature Request</h2>
+                    <p className="text-gray-500 font-body italic mt-2">Let us know if you need a new tool or feature.</p>
                 </div>
 
                 <div className="relative bg-white p-8 md:p-12 shadow-sm border border-gray-200">
@@ -62,7 +62,7 @@ export default function RequestPage() {
 
                     <div className="flex items-center gap-3 mb-8 text-purple-900 border-b-2 border-purple-900/10 pb-4">
                         <Mail className="w-6 h-6 opacity-60" />
-                        <h3 className="text-xl font-bold font-heading uppercase tracking-wider">Requisition Slip</h3>
+                        <h3 className="text-xl font-bold font-heading uppercase tracking-wider">Your Request</h3>
                     </div>
 
                     {status === 'success' ? (
@@ -71,7 +71,7 @@ export default function RequestPage() {
                                 <Send className="w-8 h-8" />
                             </div>
                             <h4 className="font-heading text-lg text-gray-800 uppercase tracking-wide">Request Filed</h4>
-                            <p className="text-gray-500 font-body mt-2">Your application has been submitted to the archives.</p>
+                            <p className="text-gray-500 font-body mt-2">Your request has been sent! We'll start looking at it soon.</p>
                             <button
                                 onClick={() => setStatus('idle')}
                                 className="mt-6 text-xs font-bold underline text-purple-900 uppercase tracking-widest hover:text-purple-700"

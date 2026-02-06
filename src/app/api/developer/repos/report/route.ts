@@ -2,6 +2,8 @@
 import { NextResponse } from 'next/server';
 import { Octokit } from 'octokit';
 import { sendEmail } from '../../../../../lib/email';
+import { sendWhatsApp } from '../../../../../lib/whatsapp';
+import db from '../../../../../lib/db';
 
 export async function POST(request: Request) {
     const token = process.env.GITHUB_TOKEN;
@@ -62,6 +64,19 @@ export async function POST(request: Request) {
 
         if (!emailResult.success) {
             throw new Error('Failed to send email notification');
+        }
+
+        // 3. Send WhatsApp Alert (New)
+        try {
+            const recipient = (await db.developer.findUnique({ where: { email: authorEmail } })
+                || await db.user.findUnique({ where: { email: authorEmail } })) as any;
+
+            if (recipient?.phoneNumber) {
+                const waBody = `🚨 JAMPS SECURITY ALERT: A violation was detected in "${repoName}" at "${filePath}". Reason: ${reason}. Please rectify immediately.`;
+                await sendWhatsApp(recipient.phoneNumber, waBody);
+            }
+        } catch (waErr) {
+            console.error('[Violation WhatsApp] Failed:', waErr);
         }
 
         return NextResponse.json({

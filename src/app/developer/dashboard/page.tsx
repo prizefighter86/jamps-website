@@ -79,10 +79,46 @@ interface SecurityLog {
     event: string;
     origin: string;
     username?: string; // Resolved identity
+    type?: string;
     level: string;
     details: string | null;
     createdAt: string;
 }
+
+// STRICT CONSTANTS FOR ACCURATE AUDIT FILTERING
+const DEV_EVENTS = [
+    'dev login', 'dev logout',
+    'code review sent',
+    'product status update',
+    'grievance resolved',
+    'repository addition',
+    'repository deletion',
+    'repository edit'
+];
+
+const USER_EVENTS = [
+    'user login', 'user logout',
+    'product download',
+    'product request',
+    'grievance submission',
+    'repository addition',
+    'repository deletion',
+    'repository edit'
+];
+
+const getLogType = (log: SecurityLog) => {
+    const evt = log.event.toLowerCase();
+
+    // 1. Trust explicit backend Type if strictly valid
+    if (log.type === 'Developer') return 'Developer';
+    if (log.type === 'User') return 'User';
+
+    // 2. Strict Event Matching (Fallback for System/Unknown types)
+    if (DEV_EVENTS.includes(evt)) return 'Developer';
+    if (USER_EVENTS.includes(evt)) return 'User';
+
+    return 'System'; // Default
+};
 
 export default function DeveloperDashboard() {
     const router = useRouter();
@@ -110,7 +146,7 @@ export default function DeveloperDashboard() {
     const [loadingLogs, setLoadingLogs] = useState(false);
     const [securityViewMode, setSecurityViewMode] = useState<'dev' | 'user'>('dev');
     const [devActivityFilter, setDevActivityFilter] = useState<'all' | 'login' | 'logout' | 'review' | 'status_update' | 'grievance_update' | 'module_create' | 'module_delete' | 'module_edit'>('all');
-    const [userActivityFilter, setUserActivityFilter] = useState<'all' | 'login' | 'logout' | 'module_create' | 'module_download' | 'product_request' | 'grievance_filed' | 'repository_edit' | 'repository_delete'>('all');
+    const [userActivityFilter, setUserActivityFilter] = useState<'all' | 'login' | 'logout' | 'module_create' | 'module_edit' | 'module_delete' | 'module_download' | 'product_request' | 'grievance_filed'>('all');
     const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
 
     // User Grievances State
@@ -166,6 +202,7 @@ export default function DeveloperDashboard() {
     };
 
     const fetchGrievances = async () => {
+        if (!currentDeveloper?.email) return;
         setLoadingGrievances(true);
         try {
             const response = await fetch('/api/developer/grievances', {
@@ -174,6 +211,8 @@ export default function DeveloperDashboard() {
             if (response.ok) {
                 const data = await response.json();
                 setGrievances(data);
+            } else if (response.status === 401) {
+                console.warn('Grievance fetch unauthorized - identity sync pending');
             }
         } catch (err) {
             console.error('Failed to fetch grievances:', err);
@@ -182,11 +221,8 @@ export default function DeveloperDashboard() {
         }
     };
 
-    useEffect(() => {
-        if (activeTab === 'User Grievances') {
-            fetchGrievances();
-        }
-    }, [activeTab]);
+    // Consolidating redundant useEffect below into main one
+
 
     const fetchRepos = async () => {
         setLoading(true);
@@ -195,7 +231,10 @@ export default function DeveloperDashboard() {
             const response = await fetch('/api/developer/repos', {
                 headers: getHeaders()
             });
-            if (!response.ok) throw new Error('Failed to fetch repositories');
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.error || errData.details || 'Failed to fetch repositories');
+            }
             const data = await response.json();
             setRepos(data);
         } catch (err: any) {
@@ -279,6 +318,7 @@ export default function DeveloperDashboard() {
     };
 
     const fetchProductRequests = async () => {
+        if (!currentDeveloper?.email) return;
         setLoadingProductRequests(true);
         try {
             const res = await fetch('/api/developer/requests', {
@@ -436,13 +476,14 @@ export default function DeveloperDashboard() {
     }, [currentDeveloper]);
 
     useEffect(() => {
+        if (!currentDeveloper) return; // Wait for identity to load
         if (activeTab === 'Repositories') fetchRepos();
         if (activeTab === 'Database Monitor') fetchUsers();
         if (activeTab === 'Security Audits') fetchLogs();
         if (activeTab === 'Product Requests') fetchProductRequests();
         if (activeTab === 'User Grievances') fetchGrievances();
         if (['Infrastructure', 'Compute Ops', 'CDN & Edge'].includes(activeTab)) fetchMetrics();
-    }, [activeTab, dbViewMode]);
+    }, [activeTab, dbViewMode, currentDeveloper]);
 
     useEffect(() => {
         // Refined Polling Frequencies
@@ -649,7 +690,7 @@ export default function DeveloperDashboard() {
                                                 <tr key={i} className="hover:bg-gray-50/50 transition-colors group">
                                                     <td className="px-6 py-6 font-bold text-gray-800 flex items-center gap-3">
                                                         <div className="w-8 h-8 bg-black/5 rounded flex items-center justify-center text-[10px] text-gray-500 uppercase font-black">
-                                                            {repo.tech.substring(0, 3)}
+                                                            {(repo.tech || '???').substring(0, 3)}
                                                         </div>
                                                         <div>
                                                             <span className="block">{repo.name}</span>
@@ -813,8 +854,8 @@ export default function DeveloperDashboard() {
                                                         {dbViewMode === 'users' ? (
                                                             <div className="flex items-center gap-2">
                                                                 <Lock className="w-3 h-3 text-gray-300" />
-                                                                <code className="text-[10px] text-gray-400 bg-gray-50 px-2 py-1 rounded-lg font-mono truncate max-w-[200px]" title={user.password}>
-                                                                    {user.password.substring(0, 32)}...
+                                                                <code className="text-[10px] text-gray-400 bg-gray-50 px-2 py-1 rounded-lg font-mono truncate max-w-[200px]" title={user.password || 'ENCRYPTED'}>
+                                                                    {(user.password || '').substring(0, 32)}...
                                                                 </code>
                                                             </div>
                                                         ) : (
@@ -1024,34 +1065,35 @@ export default function DeveloperDashboard() {
                                 <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
                                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                                         <button onClick={() => setDevActivityFilter('all')}>
-                                            <StatCard label="All Actions" value={auditLogs.filter(l => {
-                                                const evt = l.event.toLowerCase();
-                                                return evt.includes('dev') || evt === 'code review sent' || evt === 'product status update' || evt === 'grievance resolved' || evt.includes('repository');
-                                            }).length.toString()} status={devActivityFilter === 'all' ? 'online' : 'normal'} />
+                                            <StatCard label="All Actions" value={auditLogs.filter(l => getLogType(l) === 'Developer').length.toString()} status={devActivityFilter === 'all' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setDevActivityFilter('login')}>
-                                            <StatCard label="Dev Login" value={auditLogs.filter(l => l.event.toLowerCase() === 'dev login').length.toString()} status={devActivityFilter === 'login' ? 'online' : 'normal'} />
+                                            <StatCard label="Dev Login" value={auditLogs.filter(l => getLogType(l) === 'Developer' && l.event.toLowerCase() === 'dev login').length.toString()} status={devActivityFilter === 'login' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setDevActivityFilter('logout')}>
-                                            <StatCard label="Dev Logout" value={auditLogs.filter(l => l.event.toLowerCase() === 'dev logout').length.toString()} status={devActivityFilter === 'logout' ? 'online' : 'normal'} />
+                                            <StatCard label="Dev Logout" value={auditLogs.filter(l => getLogType(l) === 'Developer' && l.event.toLowerCase() === 'dev logout').length.toString()} status={devActivityFilter === 'logout' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setDevActivityFilter('review')}>
-                                            <StatCard label="Code Reviews" value={auditLogs.filter(l => l.event.toLowerCase() === 'code review sent').length.toString()} status={devActivityFilter === 'review' ? 'online' : 'normal'} />
+                                            <StatCard label="Code Reviews" value={auditLogs.filter(l => getLogType(l) === 'Developer' && l.event.toLowerCase() === 'code review sent').length.toString()} status={devActivityFilter === 'review' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setDevActivityFilter('status_update')}>
-                                            <StatCard label="Status Updates" value={auditLogs.filter(l => l.event.toLowerCase() === 'product status update').length.toString()} status={devActivityFilter === 'status_update' ? 'online' : 'normal'} />
+                                            <StatCard label="Status Updates" value={auditLogs.filter(l => getLogType(l) === 'Developer' && l.event.toLowerCase() === 'product status update').length.toString()} status={devActivityFilter === 'status_update' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setDevActivityFilter('grievance_update')}>
-                                            <StatCard label="Grievance Updates" value={auditLogs.filter(l => l.event.toLowerCase() === 'grievance resolved').length.toString()} status={devActivityFilter === 'grievance_update' ? 'online' : 'normal'} />
+                                            <StatCard label="Grievance Updates" value={auditLogs.filter(l => {
+                                                if (getLogType(l) !== 'Developer') return false;
+                                                const evt = l.event.toLowerCase();
+                                                return evt === 'grievance resolved' || evt === 'grievance dismissed';
+                                            }).length.toString()} status={devActivityFilter === 'grievance_update' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setDevActivityFilter('module_create')}>
-                                            <StatCard label="Module Created" value={auditLogs.filter(l => l.event.toLowerCase() === 'repository addition').length.toString()} status={devActivityFilter === 'module_create' ? 'online' : 'normal'} />
+                                            <StatCard label="Module Created" value={auditLogs.filter(l => getLogType(l) === 'Developer' && l.event.toLowerCase() === 'repository addition').length.toString()} status={devActivityFilter === 'module_create' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setDevActivityFilter('module_edit')}>
-                                            <StatCard label="Module Edited" value={auditLogs.filter(l => l.event.toLowerCase() === 'repository edit').length.toString()} status={devActivityFilter === 'module_edit' ? 'online' : 'normal'} />
+                                            <StatCard label="Module Edited" value={auditLogs.filter(l => getLogType(l) === 'Developer' && l.event.toLowerCase() === 'repository edit').length.toString()} status={devActivityFilter === 'module_edit' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setDevActivityFilter('module_delete')}>
-                                            <StatCard label="Module Deleted" value={auditLogs.filter(l => l.event.toLowerCase() === 'repository deletion').length.toString()} status={devActivityFilter === 'module_delete' ? 'online' : 'normal'} />
+                                            <StatCard label="Module Deleted" value={auditLogs.filter(l => getLogType(l) === 'Developer' && l.event.toLowerCase() === 'repository deletion').length.toString()} status={devActivityFilter === 'module_delete' ? 'online' : 'normal'} />
                                         </button>
                                     </div>
 
@@ -1077,15 +1119,14 @@ export default function DeveloperDashboard() {
                                                     <p className="font-bold text-sm uppercase tracking-widest">Loading Activity Logs...</p>
                                                 </div>
                                             ) : auditLogs.filter(l => {
+                                                if (getLogType(l) !== 'Developer') return false;
                                                 const evt = l.event.toLowerCase();
-                                                const isDevAction = evt.includes('dev') || evt === 'code review sent' || evt === 'product status update' || evt === 'grievance resolved' || evt.includes('repository');
-                                                if (!isDevAction) return false;
                                                 if (devActivityFilter === 'all') return true;
                                                 if (devActivityFilter === 'login') return evt === 'dev login';
                                                 if (devActivityFilter === 'logout') return evt === 'dev logout';
                                                 if (devActivityFilter === 'review') return evt === 'code review sent';
                                                 if (devActivityFilter === 'status_update') return evt === 'product status update';
-                                                if (devActivityFilter === 'grievance_update') return evt === 'grievance resolved';
+                                                if (devActivityFilter === 'grievance_update') return evt === 'grievance resolved' || evt === 'grievance dismissed';
                                                 if (devActivityFilter === 'module_create') return evt === 'repository addition';
                                                 if (devActivityFilter === 'module_edit') return evt === 'repository edit';
                                                 if (devActivityFilter === 'module_delete') return evt === 'repository deletion';
@@ -1096,16 +1137,16 @@ export default function DeveloperDashboard() {
                                                 </div>
                                             ) : (
                                                 auditLogs.filter(l => {
+                                                    if (getLogType(l) !== 'Developer') return false;
                                                     const evt = l.event.toLowerCase();
-                                                    const isDevAction = evt.includes('dev') || evt === 'code review sent' || evt === 'product status update' || evt === 'grievance resolved' || evt === 'repository addition' || evt === 'repository deletion';
-                                                    if (!isDevAction) return false;
                                                     if (devActivityFilter === 'all') return true;
                                                     if (devActivityFilter === 'login') return evt === 'dev login';
                                                     if (devActivityFilter === 'logout') return evt === 'dev logout';
                                                     if (devActivityFilter === 'review') return evt === 'code review sent';
                                                     if (devActivityFilter === 'status_update') return evt === 'product status update';
-                                                    if (devActivityFilter === 'grievance_update') return evt === 'grievance resolved';
+                                                    if (devActivityFilter === 'grievance_update') return evt === 'grievance resolved' || evt === 'grievance dismissed';
                                                     if (devActivityFilter === 'module_create') return evt === 'repository addition';
+                                                    if (devActivityFilter === 'module_edit') return evt === 'repository edit';
                                                     if (devActivityFilter === 'module_delete') return evt === 'repository deletion';
                                                     return true;
                                                 }).map((log, i) => {
@@ -1245,6 +1286,25 @@ export default function DeveloperDashboard() {
                                                                                                 <p className="text-[10px] text-gray-500 font-mono italic border-b border-gray-100 pb-2 mb-2">{details.changes}</p>
                                                                                             )}
 
+                                                                                            {/* JAMPS Store Metadata Changes */}
+                                                                                            {details.newCustomName && (
+                                                                                                <div className="flex items-center gap-2 text-[10px] font-mono border-t border-white/5 pt-1 mt-1">
+                                                                                                    <span className="text-orange-400/70 w-16 text-right font-bold uppercase tracking-wider">Display:</span>
+                                                                                                    <span className="text-red-400/50 line-through">{details.oldCustomName || 'None'}</span>
+                                                                                                    <span className="text-gray-500">→</span>
+                                                                                                    <span className="text-orange-400 font-bold">{details.newCustomName}</span>
+                                                                                                </div>
+                                                                                            )}
+                                                                                            {details.newAdditionalInfo && (
+                                                                                                <div className="flex items-start gap-2 text-[10px] font-mono">
+                                                                                                    <span className="text-orange-400/70 w-16 text-right font-bold uppercase tracking-wider shrink-0">Info:</span>
+                                                                                                    <div className="flex-1">
+                                                                                                        <div className="text-red-400/40 line-through decoration-red-400/30 mb-0.5">{details.oldAdditionalInfo ? (details.oldAdditionalInfo.substring(0, 40) + '...') : 'None'}</div>
+                                                                                                        <div className="text-orange-400/90 font-medium">{details.newAdditionalInfo}</div>
+                                                                                                    </div>
+                                                                                                </div>
+                                                                                            )}
+
                                                                                             <div className="space-y-2">
                                                                                                 {/* Name / Desc Changes */}
                                                                                                 {details.oldName && details.newName && (
@@ -1340,34 +1400,31 @@ export default function DeveloperDashboard() {
                                 <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
                                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                                         <button onClick={() => setUserActivityFilter('all')}>
-                                            <StatCard label="All Actions" value={auditLogs.filter(l => {
-                                                const evt = l.event.toLowerCase();
-                                                return evt === 'user login' || evt === 'user logout' || evt === 'repository addition' || evt === 'product download' || evt === 'product request' || evt === 'grievance submission' || evt === 'repository edit' || evt === 'repository deletion';
-                                            }).length.toString()} status={userActivityFilter === 'all' ? 'online' : 'normal'} />
+                                            <StatCard label="All Actions" value={auditLogs.filter(l => getLogType(l) === 'User').length.toString()} status={userActivityFilter === 'all' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setUserActivityFilter('login')}>
-                                            <StatCard label="User Login" value={auditLogs.filter(l => l.event.toLowerCase() === 'user login').length.toString()} status={userActivityFilter === 'login' ? 'online' : 'normal'} />
+                                            <StatCard label="User Login" value={auditLogs.filter(l => getLogType(l) === 'User' && l.event.toLowerCase() === 'user login').length.toString()} status={userActivityFilter === 'login' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setUserActivityFilter('logout')}>
-                                            <StatCard label="User Logout" value={auditLogs.filter(l => l.event.toLowerCase() === 'user logout').length.toString()} status={userActivityFilter === 'logout' ? 'online' : 'normal'} />
-                                        </button>
-                                        <button onClick={() => setUserActivityFilter('module_create')}>
-                                            <StatCard label="Module Created" value={auditLogs.filter(l => l.event.toLowerCase() === 'repository addition').length.toString()} status={userActivityFilter === 'module_create' ? 'online' : 'normal'} />
+                                            <StatCard label="User Logout" value={auditLogs.filter(l => getLogType(l) === 'User' && l.event.toLowerCase() === 'user logout').length.toString()} status={userActivityFilter === 'logout' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setUserActivityFilter('module_download')}>
-                                            <StatCard label="Downloads" value={auditLogs.filter(l => l.event.toLowerCase() === 'product download').length.toString()} status={userActivityFilter === 'module_download' ? 'online' : 'normal'} />
+                                            <StatCard label="Downloads" value={auditLogs.filter(l => getLogType(l) === 'User' && l.event.toLowerCase() === 'product download').length.toString()} status={userActivityFilter === 'module_download' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setUserActivityFilter('product_request')}>
-                                            <StatCard label="Requests Made" value={auditLogs.filter(l => l.event.toLowerCase() === 'product request').length.toString()} status={userActivityFilter === 'product_request' ? 'online' : 'normal'} />
+                                            <StatCard label="Requests Made" value={auditLogs.filter(l => getLogType(l) === 'User' && l.event.toLowerCase() === 'product request').length.toString()} status={userActivityFilter === 'product_request' ? 'online' : 'normal'} />
                                         </button>
                                         <button onClick={() => setUserActivityFilter('grievance_filed')}>
-                                            <StatCard label="Grievances Filed" value={auditLogs.filter(l => l.event.toLowerCase() === 'grievance submission').length.toString()} status={userActivityFilter === 'grievance_filed' ? 'online' : 'normal'} />
+                                            <StatCard label="Grievances Filed" value={auditLogs.filter(l => getLogType(l) === 'User' && l.event.toLowerCase() === 'grievance submission').length.toString()} status={userActivityFilter === 'grievance_filed' ? 'online' : 'normal'} />
                                         </button>
-                                        <button onClick={() => setUserActivityFilter('repository_edit')}>
-                                            <StatCard label="Repository Edit" value={auditLogs.filter(l => l.event.toLowerCase() === 'repository edit').length.toString()} status={userActivityFilter === 'repository_edit' ? 'online' : 'normal'} />
+                                        <button onClick={() => setUserActivityFilter('module_create')}>
+                                            <StatCard label="Module Addition" value={auditLogs.filter(l => getLogType(l) === 'User' && l.event.toLowerCase() === 'repository addition').length.toString()} status={userActivityFilter === 'module_create' ? 'online' : 'normal'} />
                                         </button>
-                                        <button onClick={() => setUserActivityFilter('repository_delete')}>
-                                            <StatCard label="Repository Deletion" value={auditLogs.filter(l => l.event.toLowerCase() === 'repository deletion').length.toString()} status={userActivityFilter === 'repository_delete' ? 'online' : 'normal'} />
+                                        <button onClick={() => setUserActivityFilter('module_edit')}>
+                                            <StatCard label="Module Edits" value={auditLogs.filter(l => getLogType(l) === 'User' && l.event.toLowerCase() === 'repository edit').length.toString()} status={userActivityFilter === 'module_edit' ? 'online' : 'normal'} />
+                                        </button>
+                                        <button onClick={() => setUserActivityFilter('module_delete')}>
+                                            <StatCard label="Modules Deleted" value={auditLogs.filter(l => getLogType(l) === 'User' && l.event.toLowerCase() === 'repository deletion').length.toString()} status={userActivityFilter === 'module_delete' ? 'online' : 'normal'} />
                                         </button>
                                     </div>
 
@@ -1393,19 +1450,17 @@ export default function DeveloperDashboard() {
                                                     <p className="font-bold text-sm uppercase tracking-widest">Loading User Activity...</p>
                                                 </div>
                                             ) : auditLogs.filter(l => {
+                                                if (getLogType(l) !== 'User') return false;
                                                 const evt = l.event.toLowerCase();
-                                                const isUserAction = evt === 'user login' || evt === 'user logout' || evt === 'repository addition' || evt === 'product download' || evt === 'product request' || evt === 'grievance submission' || evt === 'repository edit' || evt === 'repository deletion';
-
-                                                if (!isUserAction) return false;
                                                 if (userActivityFilter === 'all') return true;
                                                 if (userActivityFilter === 'login') return evt === 'user login';
                                                 if (userActivityFilter === 'logout') return evt === 'user logout';
-                                                if (userActivityFilter === 'module_create') return evt === 'repository addition';
                                                 if (userActivityFilter === 'module_download') return evt === 'product download';
                                                 if (userActivityFilter === 'product_request') return evt === 'product request';
                                                 if (userActivityFilter === 'grievance_filed') return evt === 'grievance submission';
-                                                if (userActivityFilter === 'repository_edit') return evt === 'repository edit';
-                                                if (userActivityFilter === 'repository_delete') return evt === 'repository deletion';
+                                                if (userActivityFilter === 'module_create') return evt === 'repository addition';
+                                                if (userActivityFilter === 'module_edit') return evt === 'repository edit';
+                                                if (userActivityFilter === 'module_delete') return evt === 'repository deletion';
                                                 return true;
                                             }).length === 0 ? (
                                                 <div className="py-20 text-center text-gray-400 font-bold uppercase tracking-widest text-xs">
@@ -1413,19 +1468,17 @@ export default function DeveloperDashboard() {
                                                 </div>
                                             ) : (
                                                 auditLogs.filter(l => {
+                                                    if (getLogType(l) !== 'User') return false;
                                                     const evt = l.event.toLowerCase();
-                                                    const isUserAction = evt === 'user login' || evt === 'user logout' || evt === 'repository addition' || evt === 'product download' || evt === 'product request' || evt === 'grievance submission' || evt === 'repository edit' || evt === 'repository deletion';
-
-                                                    if (!isUserAction) return false;
                                                     if (userActivityFilter === 'all') return true;
                                                     if (userActivityFilter === 'login') return evt === 'user login';
                                                     if (userActivityFilter === 'logout') return evt === 'user logout';
-                                                    if (userActivityFilter === 'module_create') return evt === 'repository addition';
                                                     if (userActivityFilter === 'module_download') return evt === 'product download';
                                                     if (userActivityFilter === 'product_request') return evt === 'product request';
                                                     if (userActivityFilter === 'grievance_filed') return evt === 'grievance submission';
-                                                    if (userActivityFilter === 'repository_edit') return evt === 'repository edit';
-                                                    if (userActivityFilter === 'repository_delete') return evt === 'repository deletion';
+                                                    if (userActivityFilter === 'module_create') return evt === 'repository addition';
+                                                    if (userActivityFilter === 'module_edit') return evt === 'repository edit';
+                                                    if (userActivityFilter === 'module_delete') return evt === 'repository deletion';
                                                     return true;
                                                 }).map((log, i) => {
                                                     let details: any = {};
@@ -2661,10 +2714,20 @@ function FileExplorerModal({ repo, currentDeveloper, onClose }: { repo: Repo, cu
     const [reviewText, setReviewText] = useState('');
     const [sendingReview, setSendingReview] = useState(false);
 
+    const getHeaders = (base: any = {}) => {
+        const headers: any = { ...base };
+        if (currentDeveloper?.email) {
+            headers['x-developer-email'] = currentDeveloper.email;
+        }
+        return headers;
+    };
+
     const fetchMetadata = async () => {
         setMetaLoading(true);
         try {
-            const res = await fetch(`/api/developer/repos/${repo.name}/review`);
+            const res = await fetch(`/api/developer/repos/${repo.name}/review`, {
+                headers: getHeaders()
+            });
             if (!res.ok) throw new Error('Failed to fetch metadata');
             const data = await res.json();
             setMetadata(data);
@@ -2678,7 +2741,9 @@ function FileExplorerModal({ repo, currentDeveloper, onClose }: { repo: Repo, cu
     const fetchItems = async (p: string) => {
         setLoading(true);
         try {
-            const res = await fetch(`/api/developer/repos/${repo.name}/contents?path=${p}`);
+            const res = await fetch(`/api/developer/repos/${repo.name}/contents?path=${p}`, {
+                headers: getHeaders()
+            });
             if (!res.ok) throw new Error('Failed to fetch files');
             const data = await res.json();
             setItems(Array.isArray(data) ? data : [data]);
@@ -2713,7 +2778,7 @@ function FileExplorerModal({ repo, currentDeveloper, onClose }: { repo: Repo, cu
         try {
             const res = await fetch(`/api/developer/repos/${repo.name}/review`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({
                     reviewerEmail: currentDeveloper?.email,
                     reviewerName: currentDeveloper?.username,

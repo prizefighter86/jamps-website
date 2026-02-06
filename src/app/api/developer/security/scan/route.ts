@@ -6,6 +6,13 @@ import { authOptions } from '@/lib/auth';
 import os from 'os';
 
 export async function POST(request: Request) {
+    const session = await getServerSession(authOptions);
+    const devEmailHeader = request.headers.get('x-developer-email');
+
+    if (!session && !devEmailHeader) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     try {
         const startTime = Date.now();
 
@@ -89,8 +96,6 @@ export async function POST(request: Request) {
                 time: t.createdAt
             }))
         };
-
-        const session = await getServerSession(authOptions);
 
         const performer = await resolvePerformer(request, session);
 

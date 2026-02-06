@@ -1,8 +1,7 @@
 
 import { NextResponse } from 'next/server';
 import db from '../../../../lib/db';
-import { sendEmail } from '../../../../lib/email';
-import crypto from 'crypto';
+import { sendWhatsApp } from '../../../../lib/whatsapp';
 
 export async function POST(request: Request) {
     try {
@@ -16,45 +15,46 @@ export async function POST(request: Request) {
             where: { email }
         });
 
-        // Even if user not found, return success to prevent enumeration? 
-        // For this internal tool, maybe explicit is better for debugging.
-        // Let's return success but check internally.
         if (!user) {
-            // Fake success
-            return NextResponse.json({ message: 'If an account exists, a reset link has been sent.' });
+            // To prevent email enumeration, but in this specific request context 
+            // we need to know if we can send WhatsApp.
+            // However, typical security practice is generic message.
+            // Let's be helpful for this project.
+            return NextResponse.json({ error: 'No account found with this email.' }, { status: 404 });
         }
 
-        const resetToken = crypto.randomBytes(32).toString('hex');
-        // Token valid for 1 hour
-        const resetTokenExpiry = new Date(Date.now() + 3600000);
+        if (!user.phoneNumber) {
+            return NextResponse.json({
+                error: 'No WhatsApp number associated with this account. Please contact administration.'
+            }, { status: 400 });
+        }
+
+        // Generate 6-digit OTP
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+        console.log(`[Forgot Password] Generated OTP for ${email}: ${otp}`);
+
+        // Token valid for 15 minutes
+        const resetTokenExpiry = new Date(Date.now() + 15 * 60 * 1000);
 
         await db.user.update({
             where: { id: user.id },
             data: {
-                resetToken,
+                resetToken: otp,
                 resetTokenExpiry
             }
         });
 
-        const resetUrl = `${process.env.NEXTAUTH_URL}/reset-password?token=${resetToken}`;
+        const whatsappBody = `*JAMPS SECURITY PROTOCOL*\n\nYour account recovery code is: *${otp}*\n\nThis code expires in 15 minutes. Do not share this with anyone.`;
 
-        await sendEmail(
-            user.email,
-            'JAMPS - Password Recovery',
-            `
-            <div style="font-family: sans-serif; color: #333;">
-                <h1>Access Recovery Protocol</h1>
-                <p>Operative ${user.name || user.username},</p>
-                <p>A request was received to reset your credentials for the JAMPS Nexus.</p>
-                <p>Click the link below to verify your identity and set a new passkey:</p>
-                <a href="${resetUrl}" style="display: inline-block; background: #6b21a8; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Reset Credentials</a>
-                <p>If you did not initiate this request, disregard this transmission.</p>
-                <p>Link expires in 1 hour.</p>
-            </div>
-            `
-        );
+        console.log(`[Forgot Password] Sending WhatsApp to ${user.phoneNumber}`);
+        const waResult = await sendWhatsApp(user.phoneNumber, whatsappBody);
 
-        return NextResponse.json({ message: 'Reset link sent' });
+        if (!waResult.success) {
+            return NextResponse.json({ error: 'Failed to send WhatsApp message. ' + waResult.error }, { status: 500 });
+        }
+
+        return NextResponse.json({ message: 'Verification code sent to your WhatsApp.' });
 
     } catch (error) {
         console.error(error);

@@ -17,12 +17,13 @@ export async function logSecurityEvent(event: string, origin: string, level: 'IN
 
 export function getIdentity(request: Request, sessionEmail?: string | null) {
     const devEmail = request.headers.get('x-developer-email');
-    return devEmail || sessionEmail || 'System';
+    const email = devEmail || sessionEmail || 'System';
+    return email === 'System' ? email : email.toLowerCase();
 }
 
 export async function resolvePerformer(request: Request, session?: any) {
     // 1. Explicit Developer Context (via Headers)
-    const devEmail = request.headers.get('x-developer-email');
+    const devEmail = request.headers.get('x-developer-email') || session?.user?.email;
 
     if (devEmail) {
         const developer = await db.developer.findUnique({
@@ -41,11 +42,9 @@ export async function resolvePerformer(request: Request, session?: any) {
     }
 
     // 2. Standard User Context (via Session Cookie)
-    // If we are here, it's either a standard user action OR a dev action missing headers (unlikely if coded right)
-    // We treat it as a pure User action to avoid identity overlap.
     const user = session?.user;
     return {
-        name: user?.name || 'Unknown',
+        name: user?.name || (user as any)?.username || 'Unknown',
         email: user?.email || 'System',
         username: (user as any)?.username || user?.email?.split('@')[0] || 'system',
         role: 'User'

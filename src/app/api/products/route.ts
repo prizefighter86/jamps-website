@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { Octokit } from 'octokit';
+import { db } from '@/lib/db';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
     try {
@@ -14,7 +17,8 @@ export async function GET() {
             // Try fetching from the organization
             const response = await octokit.request(`GET /orgs/${GITHUB_OWNER}/repos`, {
                 headers: {
-                    'X-GitHub-Api-Version': '2022-11-28'
+                    'X-GitHub-Api-Version': '2022-11-28',
+                    'Cache-Control': 'no-cache'
                 },
                 sort: 'updated',
                 direction: 'desc'
@@ -25,7 +29,8 @@ export async function GET() {
             // Fallback for user if org fails
             const response = await octokit.request('GET /user/repos', {
                 headers: {
-                    'X-GitHub-Api-Version': '2022-11-28'
+                    'X-GitHub-Api-Version': '2022-11-28',
+                    'Cache-Control': 'no-cache'
                 },
                 sort: 'updated',
                 direction: 'desc',
@@ -34,16 +39,53 @@ export async function GET() {
             data = response.data;
         }
 
+        // Fetch local metadata for merging
+        let localMeta: any[] = [];
+        try {
+            localMeta = await db.$queryRawUnsafe(`SELECT "repoName", "customName", "additionalInfo", "owner" FROM "StoreMetadata"`);
+        } catch (dbErr) {
+            console.error('Failed to fetch StoreMetadata for products index:', dbErr);
+        }
+
+        // Fetch all users and developers for identity resolution (cached for this request)
+        const developers = await db.developer.findMany({ select: { username: true, email: true, name: true } });
+        const users = await db.user.findMany({ select: { username: true, email: true, name: true, id: true } });
+
+        const resolveAuthor = (owner: string | null) => {
+            if (!owner || owner === 'null') return 'JAMPS System';
+            const ownerLower = owner.toLowerCase();
+
+            // Check Devs
+            const dev = developers.find(d => d.email.toLowerCase() === ownerLower || d.username.toLowerCase() === ownerLower);
+            if (dev) return dev.name || dev.username;
+
+            // Check Users
+            const user = users.find(u => u.email.toLowerCase() === ownerLower || u.username.toLowerCase() === ownerLower || u.id.toLowerCase() === ownerLower);
+            if (user) return user.name || user.username;
+
+            return owner.includes('@') ? owner.split('@')[0] : owner;
+        };
+
         const blacklisted = ['identity-assets', 'jmaps_preview', 'jamps_identity'];
         const products = data
             .filter((repo: any) => !blacklisted.includes(repo.name.toLowerCase()))
-            .map((repo: any) => ({
-                id: repo.id,
-                name: repo.name,
-                description: repo.description,
-                url: repo.html_url,
-                stack: repo.language || 'Unknown'
-            }));
+            .map((repo: any) => {
+                const repoNameLower = (repo.name || '').toLowerCase();
+                const meta = localMeta.find(m =>
+                    (m.repoName || '').toLowerCase() === repoNameLower ||
+                    (m.customName || '').toLowerCase() === repoNameLower
+                );
+
+                return {
+                    id: repo.id,
+                    name: meta?.customName || repo.name,
+                    originalName: repo.name,
+                    description: meta?.additionalInfo || repo.description,
+                    url: repo.html_url,
+                    stack: repo.language || 'Unknown',
+                    author: resolveAuthor(meta?.owner || null)
+                };
+            });
 
         return NextResponse.json(products);
     } catch (error: unknown) {

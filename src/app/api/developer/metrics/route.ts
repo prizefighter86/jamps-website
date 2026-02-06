@@ -1,11 +1,20 @@
 import { NextResponse } from 'next/server';
 import os from 'os';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import { recordMetric, getGitHubOrgStorage } from '@/lib/metrics';
 import { db } from '@/lib/db';
 
 const orgName = process.env.GITHUB_ORG || 'JAMPS-Ltd';
 
 export async function GET(request: Request) {
+    const session = await getServerSession(authOptions);
+    const devEmailHeader = request.headers.get('x-developer-email');
+
+    if (!session && !devEmailHeader) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     try {
         const { searchParams } = new URL(request.url);
         const browserMemory = searchParams.get('browserMemory'); // In bytes

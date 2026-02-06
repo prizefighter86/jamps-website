@@ -19,10 +19,19 @@ export async function GET() {
             reviews = await db.$queryRawUnsafe('SELECT * FROM "CodeReview" ORDER BY "createdAt" DESC') as any[];
         }
 
+        // Fetch display names for all repos
+        const allMeta = await db.$queryRawUnsafe(`SELECT "repoName", "customName" FROM "StoreMetadata"`) as any[];
+        const metaMap = new Map(allMeta.map(m => [m.repoName.toLowerCase(), m.customName]));
+
         // Forensic identity resolution via SecurityLog & Identity Tables
         const resolvedReviews = await Promise.all(reviews.map(async (review) => {
             const identity = review.reviewer;
             const isEmail = identity.includes('@');
+
+            // Resolve Display Name for the Repo
+            const displayRepoName = metaMap.get(review.repoName.toLowerCase()) || review.repoName;
+
+            const baseReview = { ...review, repoName: displayRepoName, originalRepoName: review.repoName };
 
             // 1. HIGH PRIORITY: Forensic lookup in SecurityLog for "Dev Login" matching this identity/origin
             // This is "Accurate AF" because it finds the specific operative session
@@ -41,7 +50,7 @@ export async function GET() {
                 try {
                     const details = JSON.parse(sessionLog.details || '{}');
                     return {
-                        ...review,
+                        ...baseReview,
                         reviewerName: details.username || identity,
                         reviewerEmail: sessionLog.origin
                     };
@@ -55,7 +64,7 @@ export async function GET() {
 
             if (dev) {
                 return {
-                    ...review,
+                    ...baseReview,
                     reviewerName: dev.username || dev.name || identity,
                     reviewerEmail: dev.email
                 };
@@ -68,7 +77,7 @@ export async function GET() {
 
             if (user) {
                 return {
-                    ...review,
+                    ...baseReview,
                     reviewerName: user.username || user.name || identity,
                     reviewerEmail: user.email
                 };
@@ -76,7 +85,7 @@ export async function GET() {
 
             // 4. Ultimate Fallback
             return {
-                ...review,
+                ...baseReview,
                 reviewerName: isEmail ? identity.split('@')[0] : identity,
                 reviewerEmail: isEmail ? identity : 'System'
             };

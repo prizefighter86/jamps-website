@@ -3,19 +3,36 @@ import { Octokit } from 'octokit';
 import { logSecurityEvent, getIdentity, resolvePerformer } from '@/lib/audit';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { resolveRepoName } from '@/lib/repo-utils';
+
 
 export async function GET(
     request: Request,
     { params }: { params: Promise<{ repoName: string }> }
 ) {
-    const { repoName } = await params;
+    const paramsData = await params;
+    const repoName = await resolveRepoName(paramsData.repoName);
+
     const { searchParams } = new URL(request.url);
     const path = searchParams.get('path') || '';
+
+    const session = await getServerSession(authOptions);
+    const devEmailHeader = request.headers.get('x-developer-email');
+
+    console.log(`[API Repo Contents] Fetching ${repoName}/${path}. Auth:`, { hasSession: !!session, devEmail: devEmailHeader });
+
+    if (!session?.user && !devEmailHeader) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
 
     const token = process.env.GITHUB_TOKEN;
     const org = process.env.GITHUB_ORG || 'JAMPS-Ltd';
 
-    if (!token) return NextResponse.json({ error: 'System Token Missing' }, { status: 500 });
+    if (!token) {
+        console.error('[API Repo Contents] GITHUB_TOKEN Missing');
+        return NextResponse.json({ error: 'System Token Missing' }, { status: 500 });
+    }
+
     const octokit = new Octokit({ auth: token });
 
     try {
@@ -25,35 +42,21 @@ export async function GET(
             path: path
         });
 
-        // If it's a directory, return array. If file, return details.
-        // GitHub API returns array for dir, object for file.
-        // We only really want to list specific files or top level for now.
-        // The user wants "files in the repository", likely a flat or simple nested list.
-        // For editing, we might want the content if path is specific.
-
         if (Array.isArray(data)) {
-            // It's a directory listing
             const items = data.map((item: any) => ({
                 name: item.name,
                 path: item.path,
-                type: item.type, // 'file' or 'dir'
+                type: item.type,
                 sha: item.sha,
                 size: item.size
             }));
-            return NextResponse.json({ items });
+            return NextResponse.json(items); // Return array directly for consistency with dashboard expectation
         } else {
-            // It's a specific file content request
-            return NextResponse.json({
-                name: (data as any).name,
-                path: (data as any).path,
-                sha: (data as any).sha,
-                type: (data as any).type,
-                content: (data as any).content, // base64
-                encoding: (data as any).encoding
-            });
+            return NextResponse.json(data);
         }
 
     } catch (error: any) {
+        console.error(`[API Repo Contents] Error fetching ${repoName}/${path}:`, error.message);
         return NextResponse.json({ error: error.message }, { status: error.status || 500 });
     }
 }
@@ -62,7 +65,9 @@ export async function PUT(
     request: Request,
     { params }: { params: Promise<{ repoName: string }> }
 ) {
-    const { repoName } = await params;
+    const paramsData = await params;
+    const repoName = await resolveRepoName(paramsData.repoName);
+
     const token = process.env.GITHUB_TOKEN;
     const org = process.env.GITHUB_ORG || 'JAMPS-Ltd';
 
@@ -115,7 +120,9 @@ export async function DELETE(
     request: Request,
     { params }: { params: Promise<{ repoName: string }> }
 ) {
-    const { repoName } = await params;
+    const paramsData = await params;
+    const repoName = await resolveRepoName(paramsData.repoName);
+
     const token = process.env.GITHUB_TOKEN;
     const org = process.env.GITHUB_ORG || 'JAMPS-Ltd';
 

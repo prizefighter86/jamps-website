@@ -6,6 +6,13 @@ import { db } from '@/lib/db';
 import { recordMetric, getDatabaseStats, getGitHubOrgStorage } from '@/lib/metrics';
 
 export async function GET(request: Request) {
+    const session = await getServerSession(authOptions);
+    const devEmailHeader = request.headers.get('x-developer-email');
+
+    if (!session && !devEmailHeader) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     try {
         const { searchParams } = new URL(request.url);
         const type = searchParams.get('type') || 'users';

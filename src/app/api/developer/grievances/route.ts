@@ -3,12 +3,13 @@ import { db } from '@/lib/db';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
         const session = await getServerSession(authOptions);
+        const devEmailHeader = request.headers.get('x-developer-email');
 
-        // Ensure only administrative operatives can access this forensic stream
-        if (!session) {
+        // Allow NextAuth session OR Developer Header
+        if (!session && !devEmailHeader) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 

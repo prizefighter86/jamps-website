@@ -220,9 +220,10 @@ export default function JampsLtdPage() {
                             <h3 className="text-sm font-black text-orange-500 uppercase tracking-widest mb-4 flex items-center gap-2">
                                 <Terminal className="w-4 h-4" /> System Message
                             </h3>
-                            <div className="min-h-[150px] flex items-center justify-center border-2 border-dashed border-white/10 rounded-xl">
-                                <p className="text-gray-500 italic text-sm">
-                                    Awaiting transmitted content... (Tell me what to write here!)
+                            <div className="min-h-[150px] flex items-center justify-center p-6 border-2 border-orange-600/20 bg-orange-600/5 rounded-xl">
+                                <p className="text-gray-300 italic text-sm md:text-base leading-relaxed text-center font-medium">
+                                    "One of the most ambitious projects ive ever undertaken. The struggles and lengths ive went to make this dream become true, was a lot.
+                                    I know the reason Why i undertook this project and now making you even read this and making you use my product that i made, ive won, and i feel like i finally accomplished something"
                                 </p>
                             </div>
                         </div>

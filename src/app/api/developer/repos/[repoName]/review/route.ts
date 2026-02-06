@@ -1,21 +1,35 @@
 import { NextResponse } from 'next/server';
 import { Octokit } from 'octokit';
-import { sendEmail } from '../../../../../../lib/email';
+import { sendWhatsApp } from '../../../../../../lib/whatsapp';
 import { logSecurityEvent, getIdentity, resolvePerformer } from '../../../../../../lib/audit';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../../../../../../lib/auth';
 
 import db from '../../../../../../lib/db';
+import { resolveRepoName } from '../../../../../../lib/repo-utils';
+
 
 export async function GET(
     request: Request,
     { params }: { params: Promise<{ repoName: string }> }
 ) {
-    const { repoName } = await params;
+    const paramsData = await params;
+    const repoName = await resolveRepoName(paramsData.repoName);
+
+    const session = await getServerSession(authOptions);
+    const devEmailHeader = request.headers.get('x-developer-email');
+
+    console.log(`[API Repo Review] Fetching Meta for ${repoName}. Auth:`, { hasSession: !!session, devEmail: devEmailHeader });
+
+    if (!session?.user && !devEmailHeader) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const token = process.env.GITHUB_TOKEN;
     const org = process.env.GITHUB_ORG || 'JAMPS-Ltd';
 
     if (!token) {
+        console.error('[API Repo Review] GITHUB_TOKEN Missing');
         return NextResponse.json({ error: 'GITHUB_TOKEN is not configured' }, { status: 500 });
     }
 
@@ -178,7 +192,9 @@ export async function POST(
     request: Request,
     { params }: { params: Promise<{ repoName: string }> }
 ) {
-    const { repoName } = await params;
+    const paramsData = await params;
+    const repoName = await resolveRepoName(paramsData.repoName);
+
     const token = process.env.GITHUB_TOKEN;
 
     if (!token) {
@@ -193,105 +209,87 @@ export async function POST(
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
         }
 
-        const emailSubject = `📋 CODE REVIEW SUMMARY: ${repoName}`;
-        const emailHtml = `
-            <div style="font-family: sans-serif; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #eee; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.05);">
-                <div style="background: #111827; color: white; padding: 30px; text-align: center;">
-                    <h1 style="margin: 0; font-size: 20px; text-transform: uppercase; letter-spacing: 2px;">Code Review Report</h1>
-                    <p style="opacity: 0.7; margin-top: 5px;">Repository: ${repoName}</p>
-                </div>
-                <div style="padding: 40px;">
-                    <p>Hello <strong>${authorName}</strong>,</p>
-                    <p>A comprehensive review of your latest contribution to <strong>${repoName}</strong> has been completed by the JAMPS Security & Quality Assurance team.</p>
-                    
-                    <div style="margin: 30px 0; padding: 25px; background: #f9fafb; border-left: 4px solid #ea580c; border-radius: 4px;">
-                        <h3 style="margin: 0 0 10px 0; color: #111827;">Reviewer Comments:</h3>
-                        <p style="margin: 0; line-height: 1.6; color: #4b5563; font-style: italic;">"${reviewText}"</p>
-                    </div>
-
-                    <h3 style="font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: #9ca3af; margin-bottom: 15px;">Flagged Files (${markedFiles.length})</h3>
-                    <ul style="padding: 0; margin: 0; list-style: none;">
-                        ${markedFiles.map((file: string) => `
-                            <li style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; color: #374151; font-family: monospace; font-size: 13px;">
-                                <span style="color: #ea580c; margin-right: 10px;">•</span> ${file}
-                            </li>
-                        `).join('')}
-                    </ul>
-
-                    <p style="margin-top: 30px; font-size: 14px; color: #6b7280;">Please address these comments in your next pull request. Failure to comply with safety protocols may result in restricted deployment access.</p>
-                    
-                    <hr style="border: 0; border-top: 1px solid #f3f4f6; margin: 30px 0;" />
-                    <p style="font-size: 11px; color: #9ca3af; text-align: center;">
-                        JAMPS Distributed Ledger Technology &copy; 2026<br/>
-                        Automated Review System • Internal Use Only
-                    </p>
-                </div>
-            </div>
-        `;
-
-        const emailResult = await sendEmail(authorEmail, emailSubject, emailHtml);
-
-        if (!emailResult.success) {
-            throw new Error('Email delivery failed');
-        }
-
-        const session = await getServerSession(authOptions);
-        const performer = await resolvePerformer(request, session);
-        const activeReviewerEmail = performer.email;
-        const activeReviewerName = performer.name;
-
+        // 1. Persist to Database First (Critical)
         try {
             if ((db as any).codeReview) {
                 await (db as any).codeReview.create({
                     data: {
                         repoName,
-                        reviewer: activeReviewerName,
+                        reviewer: reviewerName || 'JAMPS Reviewer',
                         recipient: authorEmail,
                         reviewText,
                         markedFiles: JSON.stringify(markedFiles)
                     }
                 });
             } else {
-                // Fallback to raw query if model is missing in client (e.g. during generation lock)
+                const id = Math.random().toString(36).substring(7);
                 await db.$executeRawUnsafe(
                     'INSERT INTO "CodeReview" ("id", "repoName", "reviewer", "recipient", "reviewText", "markedFiles", "createdAt") VALUES ($1, $2, $3, $4, $5, $6, $7)',
-                    Math.random().toString(36).substring(7),
-                    repoName,
-                    activeReviewerName,
-                    authorEmail,
-                    reviewText,
-                    JSON.stringify(markedFiles),
-                    new Date()
+                    id, repoName, reviewerName || 'JAMPS Reviewer', authorEmail, reviewText, JSON.stringify(markedFiles), new Date()
                 );
             }
-        } catch (dbErr) {
-            console.error('Database persistence for review failed, but email was sent:', dbErr);
+        } catch (dbErr: any) {
+            console.error('[API Review] DB Save Failed:', dbErr);
+            return NextResponse.json({
+                error: 'Database Persistence Failed',
+                details: dbErr.message
+            }, { status: 500 });
         }
 
+        // 2. Log Security Event
         await logSecurityEvent(
             'Code Review Sent',
-            activeReviewerEmail,
+            reviewerEmail || 'system-reviewer',
             'INFO',
             {
                 repo: repoName,
-                moduleName: repoName, // For detailed view
-                reviewContent: reviewText, // For detailed view
-                changes: `Code review sent for "${repoName}": ${reviewText}`,
+                moduleName: repoName,
+                reviewContent: reviewText,
+                changes: `Code review submitted for "${repoName}"`,
                 recipient: authorEmail,
                 filesCount: markedFiles.length,
-                reviewerName: performer.username,
-                performerName: performer.name,
-                performerEmail: performer.email,
-                performerUsername: performer.username,
-                affectedUser: authorName || authorEmail // For "Author" display
+                reviewerName: reviewerName,
+                affectedUser: authorName || authorEmail
             }
         );
 
-        return NextResponse.json({ message: 'Review successfully transmitted to author.' });
-    } catch (error: any) {
-        console.error('Error sending review:', error);
+        // 3. WhatsApp Dispatch (Priority over Email)
+        let whatsappSent = false;
+        let whatsappError = null;
+
+        try {
+            // Robust fetch via raw SQL to bypass client sync issues
+            const results = await db.$queryRawUnsafe(`
+                SELECT "phoneNumber" FROM "Developer" WHERE email = $1
+                UNION
+                SELECT "phoneNumber" FROM "User" WHERE email = $1
+                LIMIT 1
+            `, authorEmail) as any[];
+
+            if (results[0]?.phoneNumber) {
+                const whatsappMsg = `📋 JAMPS CODE REVIEW: Your module "${repoName}" has been reviewed by ${reviewerName || 'the Security Team'}.\n\n💬 SUMMARY: "${reviewText}"\n\n📂 FLAGGED FILES: ${markedFiles.length}\n${markedFiles.slice(0, 3).map((f: string) => `• ${f}`).join('\n')}${markedFiles.length > 3 ? '\n• ...' : ''}\n\nPlease address these comments in your next update.`;
+                await sendWhatsApp(results[0].phoneNumber, whatsappMsg);
+                whatsappSent = true;
+                console.log(`[Review WhatsApp] Dispatched to ${results[0].phoneNumber}`);
+            } else {
+                whatsappError = 'No registered WhatsApp number found for author.';
+            }
+        } catch (waErr: any) {
+            console.error('[Review WhatsApp] Failed:', waErr);
+            whatsappError = waErr.message;
+        }
+
         return NextResponse.json({
-            error: 'Failed to send review',
+            message: whatsappSent
+                ? 'Review successfully transmitted to author via WhatsApp.'
+                : 'Review saved to ledger, but WhatsApp notification failed.',
+            whatsappSent,
+            error: whatsappSent ? null : whatsappError
+        });
+    } catch (error: any) {
+        console.error('[API Review] Critical Error:', error);
+        return NextResponse.json({
+            error: 'Failed to process review',
             details: error.message
         }, { status: 500 });
     }

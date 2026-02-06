@@ -23,6 +23,7 @@ export async function GET(request: Request) {
                 website: true,
                 githubUrl: true,
                 skills: true,
+                phoneNumber: true,
                 role: true,
                 accessLevel: true,
                 createdAt: true,
@@ -42,16 +43,16 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
     try {
         const body = await request.json();
-        const { email, name, bio, avatarUrl, githubUrl, skills, location, website } = body;
+        const { email, name, bio, avatarUrl, githubUrl, skills, location, website, phoneNumber } = body;
 
         if (!email) {
             return NextResponse.json({ error: 'Email is required' }, { status: 400 });
         }
 
-        // Update developer profile
-        const updatedDeveloper = await db.developer.update({
+        // Update or Create developer profile
+        const updatedDeveloper = await db.developer.upsert({
             where: { email },
-            data: {
+            update: {
                 name,
                 bio,
                 avatarUrl,
@@ -59,25 +60,46 @@ export async function PATCH(request: Request) {
                 skills,
                 location,
                 website,
+                phoneNumber,
+            },
+            create: {
+                email,
+                username: email.split('@')[0], // Fallback username
+                name,
+                bio,
+                avatarUrl,
+                githubUrl,
+                skills,
+                location,
+                website,
+                phoneNumber,
+                role: 'ADMIN',
+                accessLevel: 7
             }
         });
 
-        // Sync to User table if username matches
-        const user = await db.user.findUnique({
-            where: { username: updatedDeveloper.username }
+        // Sync to User table if credentials match (bi-directional sync)
+        const user = await db.user.findFirst({
+            where: {
+                OR: [
+                    { email: updatedDeveloper.email },
+                    { username: updatedDeveloper.username }
+                ]
+            }
         });
 
         if (user) {
             await db.user.update({
-                where: { username: updatedDeveloper.username },
+                where: { id: user.id },
                 data: {
                     name,
                     bio,
                     avatarUrl,
                     githubUrl,
-                    skills,
-                    location,
-                    website,
+                    skills: skills || user.skills, // Preserve skills if not provided
+                    location: location || user.location,
+                    website: website || user.website,
+                    phoneNumber: phoneNumber || user.phoneNumber,
                 }
             });
         }

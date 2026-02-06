@@ -3,12 +3,17 @@ import { Octokit } from 'octokit';
 import { logSecurityEvent, getIdentity, resolvePerformer } from '@/lib/audit';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { resolveRepoName } from '@/lib/repo-utils';
+import { sendWhatsApp } from '@/lib/whatsapp';
+
 
 export async function PATCH(
     request: Request,
     { params }: { params: Promise<{ repoName: string }> }
 ) {
-    const { repoName } = await params;
+    const paramsData = await params;
+    const repoName = await resolveRepoName(paramsData.repoName);
+
     const token = process.env.GITHUB_TOKEN;
     const org = process.env.GITHUB_ORG || 'JAMPS-Ltd';
 
@@ -17,28 +22,81 @@ export async function PATCH(
     }
 
     try {
-        const { name, description, files, deletions } = await request.json();
+        const { name, description, files, deletions, customName, additionalInfo, tags, imageUrl } = await request.json();
         const octokit = new Octokit({ auth: token });
         const session = await getServerSession(authOptions);
         const performer = await resolvePerformer(request, session);
 
-        // Fetch current details for audit logging
+        // Fetch current GitHub details
         const { data: currentRepo } = await octokit.rest.repos.get({
             owner: org,
             repo: repoName
         });
 
+        // Fetch local metadata for comparison and unified logging
+        const { db } = await import('@/lib/db');
+        let currentLocalMeta: any = null;
+        try {
+            const metaRes: any[] = await db.$queryRawUnsafe(`
+                SELECT "customName", "additionalInfo", "tags", "imageUrl" FROM "StoreMetadata" WHERE LOWER("repoName") = LOWER($1)
+            `, repoName);
+            if (metaRes.length > 0) currentLocalMeta = metaRes[0];
+        } catch (e) { console.error('Failed to fetch local meta for audit:', e); }
+
         // 1. Metadata Update
         let updatedRepo = currentRepo;
-        if (name || description !== undefined) {
-            const updateParams: any = {
+        if (name && name !== repoName) {
+            console.log(`[API Repo PATCH] Renaming ${repoName} to ${name}`);
+            const { data } = await octokit.rest.repos.update({
+                owner: org,
+                repo: repoName,
+                name: name,
+                description: description || currentRepo.description
+            });
+            updatedRepo = data;
+
+            // SYNC METADATA TABLE on rename
+            try {
+                await db.$executeRawUnsafe(`
+                    UPDATE "StoreMetadata" 
+                    SET "repoName" = $1, "customName" = COALESCE("customName", $1) 
+                    WHERE LOWER("repoName") = LOWER($2)
+                `, name, repoName);
+                console.log(`[API Repo PATCH] Successfully synchronized StoreMetadata for rename.`);
+            } catch (dbErr) {
+                console.error('[API Repo PATCH] Metadata rename sync failed:', dbErr);
+            }
+        } else if (description !== undefined && description !== currentRepo.description) {
+            const { data } = await octokit.rest.repos.update({
                 owner: org,
                 repo: repoName,
                 description: description
-            };
-            if (name && name !== repoName) updateParams.name = name;
-            const { data } = await octokit.rest.repos.update(updateParams);
+            });
             updatedRepo = data;
+        }
+
+        // 1b. Update Local Store Metadata (if provided)
+        if (customName !== undefined || additionalInfo !== undefined || tags !== undefined || imageUrl !== undefined) {
+            try {
+                const targetRepo = name || repoName;
+                const finalTags = Array.isArray(tags) ? JSON.stringify(tags) : tags;
+
+                await db.$executeRawUnsafe(`
+                    UPDATE "StoreMetadata" 
+                    SET 
+                        "customName" = COALESCE($1, "customName"),
+                        "additionalInfo" = COALESCE($2, "additionalInfo"),
+                        "tags" = COALESCE($3, "tags"),
+                        "imageUrl" = COALESCE($4, "imageUrl")
+                    WHERE LOWER("repoName") = LOWER($5)
+                `,
+                    customName || null,
+                    additionalInfo || null,
+                    finalTags || null,
+                    imageUrl || null,
+                    targetRepo
+                );
+            } catch (e) { console.error('Failed to update local meta:', e); }
         }
 
         // 2. File Operations (Batch)
@@ -48,21 +106,19 @@ export async function PATCH(
 
         // Handle Deletions
         if (deletions && Array.isArray(deletions)) {
+            const targetRepo = name || repoName;
             for (const del of deletions) {
                 try {
                     await octokit.rest.repos.deleteFile({
                         owner: org,
-                        repo: repoName, // Use original repo name for deletes if rename happened? No, if rename happened, we might need new name. 
-                        // ACTUALLY: GitHub renames are instant? Yes. If we renamed above, we must use NEW name.
-                        // But `update` call might be async in propagation? Usually instant.
-                        // Let's use `name || repoName`.
+                        repo: targetRepo,
                         path: del.path,
                         message: `Delete ${del.path}`,
                         sha: del.sha
                     });
                     removedFiles.push(del.path);
-                } catch (e) {
-                    console.error(`Failed to delete ${del.path}`, e);
+                } catch (e: any) {
+                    console.error(`Failed to delete ${del.path}`, e.message || e);
                 }
             }
         }
@@ -94,16 +150,23 @@ export async function PATCH(
 
                     if (sha) updatedFiles.push(file.path);
                     else addedFiles.push(file.path);
-                } catch (e) {
-                    console.error(`Failed to upload ${file.path}`, e);
+                } catch (e: any) {
+                    console.error(`Failed to upload ${file.path}`, e.message || e);
                 }
             }
         }
 
         // 3. Consolidated Audit Log
         const changesSummary = [];
-        if (name && name !== repoName) changesSummary.push(`Renamed to "${name}"`);
-        if (description !== undefined && description !== currentRepo.description) changesSummary.push(`Description updated`);
+        const hasRename = name && name !== repoName;
+        const hasDescChange = description !== undefined && description !== currentRepo.description;
+        const hasCustomNameChange = customName !== undefined && customName !== currentLocalMeta?.customName;
+        const hasInfoChange = additionalInfo !== undefined && additionalInfo !== currentLocalMeta?.additionalInfo;
+
+        if (hasRename) changesSummary.push(`Renamed GitHub to "${name}"`);
+        if (hasDescChange) changesSummary.push(`GitHub Description updated`);
+        if (hasCustomNameChange) changesSummary.push(`Display Name set to "${customName}"`);
+        if (hasInfoChange) changesSummary.push(`Manifest info updated`);
         if (addedFiles.length > 0) changesSummary.push(`Added ${addedFiles.length} files`);
         if (updatedFiles.length > 0) changesSummary.push(`Updated ${updatedFiles.length} files`);
         if (removedFiles.length > 0) changesSummary.push(`Removed ${removedFiles.length} files`);
@@ -114,17 +177,23 @@ export async function PATCH(
             'INFO',
             {
                 moduleName: repoName,
-                oldName: repoName,
-                newName: name || repoName,
-                oldDescription: currentRepo.description,
-                newDescription: description !== undefined ? description : currentRepo.description,
+
+                // Only include if changed
+                oldName: hasRename ? repoName : undefined,
+                newName: hasRename ? name : undefined,
+                oldDescription: hasDescChange ? currentRepo.description : undefined,
+                newDescription: hasDescChange ? description : undefined,
+                oldCustomName: hasCustomNameChange ? (currentLocalMeta?.customName || 'None') : undefined,
+                newCustomName: hasCustomNameChange ? customName : undefined,
+                oldAdditionalInfo: hasInfoChange ? (currentLocalMeta?.additionalInfo || 'None') : undefined,
+                newAdditionalInfo: hasInfoChange ? additionalInfo : undefined,
 
                 // Detailed File lists
                 fileAdded: addedFiles.length > 0 ? addedFiles.join(', ') : undefined,
                 fileUpdated: updatedFiles.length > 0 ? updatedFiles.join(', ') : undefined,
                 fileRemoved: removedFiles.length > 0 ? removedFiles.join(', ') : undefined,
 
-                changes: changesSummary.length > 0 ? `Repository "${repoName}" updated: ${changesSummary.join(', ')}.` : `Repository "${repoName}" check-in (no changes).`,
+                changes: changesSummary.length > 0 ? `Repository "${repoName}" updated: ${changesSummary.join(', ')}.` : `Repository "${repoName}" check-in (no changes detected).`,
 
                 performerName: performer.name,
                 performerEmail: performer.email,
@@ -133,6 +202,24 @@ export async function PATCH(
                 affectedUser: performer.username
             }
         );
+
+        // 4. WhatsApp Notification (New)
+        try {
+            // Robust fetch via raw SQL to bypass client sync issues
+            const results = await db.$queryRawUnsafe(`
+                SELECT "phoneNumber" FROM "Developer" WHERE email = $1
+                UNION
+                SELECT "phoneNumber" FROM "User" WHERE email = $1
+                LIMIT 1
+            `, performer.email) as any[];
+
+            if (results[0]?.phoneNumber) {
+                const waBody = `🛠️ JAMPS UPDATE: Product "${repoName}" has been successfully updated. Changes: ${changesSummary.join(', ')}.`;
+                await sendWhatsApp(results[0].phoneNumber, waBody);
+            }
+        } catch (waErr) {
+            console.error('[Update WhatsApp] Failed:', waErr);
+        }
 
         return NextResponse.json({
             message: 'Repository updated successfully',
@@ -151,7 +238,9 @@ export async function DELETE(
     request: Request,
     { params }: { params: Promise<{ repoName: string }> }
 ) {
-    const { repoName } = await params;
+    const paramsData = await params;
+    const repoName = await resolveRepoName(paramsData.repoName);
+
     const token = process.env.GITHUB_TOKEN;
     const org = process.env.GITHUB_ORG || 'JAMPS-Ltd';
 
@@ -166,6 +255,17 @@ export async function DELETE(
             owner: org,
             repo: repoName
         });
+
+        // 2. Clean up local metadata
+        try {
+            const { db } = await import('@/lib/db');
+            await db.$executeRawUnsafe(`
+                DELETE FROM "StoreMetadata" WHERE LOWER("repoName") = LOWER($1)
+            `, repoName);
+            console.log(`[API Repo DELETE] Metadata for ${repoName} cleared.`);
+        } catch (dbErr) {
+            console.error('[API Repo DELETE] Metadata cleanup failed:', dbErr);
+        }
 
         const session = await getServerSession(authOptions);
         const performer = await resolvePerformer(request, session);

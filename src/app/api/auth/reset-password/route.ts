@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 
 export async function POST(request: Request) {
     try {
-        const { token, password } = await request.json();
+        const { email, token, password } = await request.json();
 
         if (!token || !password) {
             return NextResponse.json({ error: 'Missing token or password' }, { status: 400 });
@@ -13,6 +13,7 @@ export async function POST(request: Request) {
 
         const user = await db.user.findFirst({
             where: {
+                ...(email ? { email } : {}), // Optional but recommended
                 resetToken: token,
                 resetTokenExpiry: {
                     gt: new Date()
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
         });
 
         if (!user) {
-            return NextResponse.json({ error: 'Invalid or expired token' }, { status: 400 });
+            return NextResponse.json({ error: 'Invalid or expired code.' }, { status: 400 });
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);

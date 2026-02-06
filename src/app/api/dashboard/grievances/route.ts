@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '../../../../lib/auth';
 import { logSecurityEvent } from '../../../../lib/audit';
 import { db } from '../../../../lib/db';
+import { sendWhatsApp } from '../../../../lib/whatsapp';
 
 export async function POST(request: Request) {
     const session = await getServerSession(authOptions);
@@ -77,6 +78,21 @@ export async function POST(request: Request) {
             } else {
                 throw dbErr;
             }
+        }
+
+        // 3. Confirm via WhatsApp (Resilient Fetch)
+        try {
+            const results = await db.$queryRawUnsafe(
+                'SELECT "phoneNumber" FROM "User" WHERE id = $1 LIMIT 1',
+                (session.user as any).id
+            ) as any[];
+
+            if (results[0]?.phoneNumber) {
+                const msg = `📬 JAMPS CARE: Your grievance "${subject}" has been submitted successfully (ID: ${grievanceId.substring(0, 5)}). We will notify you when a developer reviews it.`;
+                await sendWhatsApp(results[0].phoneNumber, msg);
+            }
+        } catch (waErr) {
+            console.error('[Grievance Submission WA] Failed:', waErr);
         }
 
         return NextResponse.json({ message: 'Grievance submitted successfully. Encryption confirmed.' });

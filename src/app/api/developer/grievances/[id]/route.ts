@@ -11,8 +11,9 @@ export async function DELETE(
     try {
         const { id } = await params;
         const session = await getServerSession(authOptions);
+        const devEmailHeader = request.headers.get('x-developer-email');
 
-        if (!session) {
+        if (!session && !devEmailHeader) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 

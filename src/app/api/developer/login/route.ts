@@ -30,24 +30,44 @@ export async function POST(request: Request) {
             // If user exists, use their email, else generate one
             const email = user ? user.email : `${username}@jamps.ltd`;
 
-            developer = await db.developer.create({
-                data: {
-                    username,
-                    name,
-                    email,
-                    role: 'ADMIN',
-                    accessLevel: 7, // Elevated
+            // Check if a developer with this email already exists
+            const existingDevByEmail = await db.developer.findUnique({
+                where: { email }
+            });
+
+            if (existingDevByEmail) {
+                // If developer exists by email (but different username), use the existing profile
+                developer = existingDevByEmail;
+
+                // Optional: Update name if it's currently null
+                if (!developer.name && name) {
+                    await db.developer.update({
+                        where: { id: developer.id },
+                        data: { name }
+                    });
                 }
-            });
-            await logSecurityEvent('Developer Identity Promoted', email, 'INFO', { username, method: 'Secret Key Elevation' });
+            } else {
+                // Create new developer profile
+                developer = await db.developer.create({
+                    data: {
+                        username,
+                        name,
+                        email,
+                        role: 'ADMIN',
+                        accessLevel: 7, // Elevated
+                    }
+                });
+                await logSecurityEvent('Developer Identity Promoted', email, 'INFO', { username, method: 'Secret Key Elevation' });
+            }
         } else {
-            // Update last active
-            await db.developer.update({
-                where: { id: developer.id },
-                data: { lastActive: new Date() }
-            });
             await logSecurityEvent('Dev Login', developer.email, 'INFO', { username });
         }
+
+        // Update last active for whomever we found/created
+        await db.developer.update({
+            where: { id: developer.id },
+            data: { lastActive: new Date() }
+        });
 
         return NextResponse.json({
             message: 'Developer access granted',

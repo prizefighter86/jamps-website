@@ -6,9 +6,11 @@ import { Folder, Download, Search, Package } from 'lucide-react';
 interface Product {
     id: number;
     name: string;
+    originalName: string;
     description: string;
     url: string;
     stack: string;
+    author?: string;
 }
 
 export default function ProductsPage() {
@@ -71,8 +73,8 @@ export default function ProductsPage() {
     return (
         <div className="max-w-5xl mx-auto">
             <div className="mb-8 border-b-2 border-dashed border-gray-300 pb-4">
-                <h2 className="text-3xl font-bold text-purple-900 font-heading tracking-tight uppercase">Chapter 1: Product Repository</h2>
-                <p className="text-gray-500 font-body italic mt-2">Browse and retrieve available software packages.</p>
+                <h2 className="text-3xl font-bold text-purple-900 font-heading tracking-tight uppercase">Chapter 1: Tools & Apps</h2>
+                <p className="text-gray-500 font-body italic mt-2">Find and download all the tools you need.</p>
             </div>
 
             {loading ? (
@@ -96,19 +98,23 @@ export default function ProductsPage() {
                                 </span>
                             </div>
 
-                            <h3 className="text-lg font-bold text-gray-900 mb-2 font-heading group-hover:text-purple-700 transition-colors">{product.name}</h3>
+                            <h3 className="text-lg font-bold text-gray-900 mb-0.5 font-heading group-hover:text-purple-700 transition-colors">{product.name}</h3>
+                            <div className="flex items-center gap-1.5 mb-3">
+                                <span className="text-[10px] font-black text-purple-400 uppercase tracking-widest">Author:</span>
+                                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{product.author || 'JAMPS System'}</span>
+                            </div>
                             <p className="text-gray-600 text-sm mb-6 font-body leading-relaxed line-clamp-3">{product.description || 'No description provided.'}</p>
 
                             <button
-                                onClick={() => handleDownload(product.name)}
-                                disabled={downloading === product.name}
-                                className={`w-full py-2.5 rounded-md font-bold text-xs flex items-center justify-center gap-2 transition-all font-heading uppercase tracking-wide border ${downloading === product.name
+                                onClick={() => handleDownload(product.originalName)}
+                                disabled={downloading === product.originalName}
+                                className={`w-full py-2.5 rounded-md font-bold text-xs flex items-center justify-center gap-2 transition-all font-heading uppercase tracking-wide border ${downloading === product.originalName
                                     ? 'bg-gray-50 text-gray-400 border-gray-200'
                                     : 'bg-white text-purple-900 border-purple-200 hover:bg-purple-50 hover:border-purple-300'
                                     }`}
                             >
-                                <Download className={`w-4 h-4 ${downloading === product.name ? 'animate-bounce' : ''}`} />
-                                {downloading === product.name ? 'Retrieving...' : 'Download'}
+                                <Download className={`w-4 h-4 ${downloading === product.originalName ? 'animate-bounce' : ''}`} />
+                                {downloading === product.originalName ? 'Retrieving...' : 'Download'}
                             </button>
                         </div>
                     ))}

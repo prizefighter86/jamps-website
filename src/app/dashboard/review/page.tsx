@@ -53,8 +53,8 @@ export default function ModuleReviewPage() {
         <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in duration-700">
             <header className="flex justify-between items-center">
                 <div>
-                    <h1 className="text-4xl font-bold font-heading tracking-tight text-gray-900 mb-2">Module Review</h1>
-                    <p className="text-gray-500 text-sm">Real-time feed of decentralized code audits and security feedback.</p>
+                    <h1 className="text-4xl font-bold font-heading tracking-tight text-gray-900 mb-2">Developer Feedback</h1>
+                    <p className="text-gray-500 text-sm">See technical reviews and suggestions from our developers on the tools you've shared.</p>
                 </div>
                 <div className="flex items-center gap-4">
                     <div className="relative">
@@ -80,7 +80,7 @@ export default function ModuleReviewPage() {
                 {loading && reviews.length === 0 ? (
                     <div className="h-64 bg-white/40 rounded-3xl border border-dashed border-gray-200 flex flex-col items-center justify-center gap-4">
                         <RefreshCw className="w-8 h-8 text-orange-500 animate-spin" />
-                        <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">Awaiting Transmissions...</p>
+                        <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">Awaiting Developer Assessments...</p>
                     </div>
                 ) : filteredReviews.length === 0 ? (
                     <div className="h-96 bg-white/40 rounded-3xl border border-dashed border-gray-200 flex flex-col items-center justify-center text-center p-8">
@@ -88,7 +88,7 @@ export default function ModuleReviewPage() {
                             <Code className="w-10 h-10 text-orange-500" />
                         </div>
                         <h3 className="text-xl font-bold text-gray-900 mb-2">No Reviews Detected</h3>
-                        <p className="text-gray-500 max-w-sm">Completed audits from the DEV_HUB will automatically propagate to this secure ledger.</p>
+                        <p className="text-gray-500 max-w-sm">When our developers perform a code audit or review on your tools, their detailed feedback will appear here.</p>
                     </div>
                 ) : (
                     <AnimatePresence mode="popLayout">
@@ -113,7 +113,7 @@ export default function ModuleReviewPage() {
                                                 <Code className="w-5 h-5 text-white" />
                                             </div>
                                             <div>
-                                                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest leading-none mb-1">Source Module</p>
+                                                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest leading-none mb-1">Tool Name</p>
                                                 <p className="font-bold text-gray-900">{review.repoName}</p>
                                             </div>
                                         </div>
@@ -122,7 +122,7 @@ export default function ModuleReviewPage() {
                                             <div className="flex items-start gap-2">
                                                 <User className="w-3.5 h-3.5 text-orange-500 mt-1" />
                                                 <div className="min-w-0">
-                                                    <p className="text-[10px] font-black text-orange-600 uppercase tracking-[0.2em] mb-0.5 italic">Dev_user: {review.reviewerName || 'System'}</p>
+                                                    <p className="text-[10px] font-black text-orange-600 uppercase tracking-[0.2em] mb-0.5 italic">Reviewer: {review.reviewerName || 'System'}</p>
                                                     <p className="text-[10px] font-medium text-gray-500 truncate">{review.reviewerEmail || review.reviewer}</p>
                                                 </div>
                                             </div>
@@ -144,7 +144,7 @@ export default function ModuleReviewPage() {
 
                                         {review.markedFiles && JSON.parse(review.markedFiles).length > 0 && (
                                             <div className="space-y-3">
-                                                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Flagged Files for Rectification</p>
+                                                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Developer's Improvement Plan</p>
                                                 <div className="flex flex-wrap gap-2">
                                                     {JSON.parse(review.markedFiles).map((file: string, fIdx: number) => (
                                                         <span key={fIdx} className="px-3 py-1 bg-red-50 text-red-600 rounded-lg text-[10px] font-mono font-bold border border-red-100 flex items-center gap-2">
@@ -160,10 +160,10 @@ export default function ModuleReviewPage() {
                                 <div className="mt-8 pt-6 border-t border-gray-50 flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-                                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-tight">Transmission Verified & Signed</span>
+                                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-tight">Review Verified</span>
                                     </div>
                                     <button className="flex items-center gap-2 text-[10px] font-black uppercase text-orange-600 hover:gap-3 transition-all">
-                                        Acknowledge Assessment <ChevronRight size={14} />
+                                        Accept Suggestions <ChevronRight size={14} />
                                     </button>
                                 </div>
                             </motion.div>

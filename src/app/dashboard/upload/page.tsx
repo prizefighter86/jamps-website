@@ -76,8 +76,8 @@ export default function UploadPage() {
     return (
         <div className="max-w-2xl mx-auto">
             <div className="mb-8 border-b-2 border-dashed border-gray-300 pb-4">
-                <h2 className="text-3xl font-bold text-purple-900 font-heading tracking-tight uppercase">Chapter 3: Submission Portal</h2>
-                <p className="text-gray-500 font-body italic mt-2">Upload code artifacts to the JAMPS version control system.</p>
+                <h2 className="text-3xl font-bold text-purple-900 font-heading tracking-tight uppercase">Chapter 3: Upload Center</h2>
+                <p className="text-gray-500 font-body italic mt-2">Upload your project files to share them with the hub.</p>
             </div>
 
             <div className="relative bg-white p-8 md:p-12 shadow-md border border-gray-200 mx-auto max-w-xl">
@@ -86,13 +86,13 @@ export default function UploadPage() {
 
                 <div className="flex items-center gap-3 mb-8 text-purple-900 border-b-2 border-purple-900/10 pb-4">
                     <Plus className="w-6 h-6 opacity-60" />
-                    <h3 className="text-xl font-bold font-heading uppercase tracking-wider">Contribution Manifest</h3>
+                    <h3 className="text-xl font-bold font-heading uppercase tracking-wider">Your Upload Details</h3>
                 </div>
 
                 {status === 'success' && (
                     <div className="mb-6 p-4 bg-green-50 border border-green-100 text-green-800 text-sm font-body italic rounded-sm flex items-center gap-3">
                         <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                        Repository initialization complete. Assets secured.
+                        Upload complete! Your files are safely stored.
                     </div>
                 )}
 
@@ -105,7 +105,7 @@ export default function UploadPage() {
 
                 <form onSubmit={handleSubmit} className="space-y-6 font-body">
                     <div>
-                        <label className="block text-gray-500 text-xs font-bold uppercase tracking-widest mb-1">Target Repository Identifier</label>
+                        <label className="block text-gray-500 text-xs font-bold uppercase tracking-widest mb-1">Project Name</label>
                         <input
                             type="text"
                             value={name}
@@ -115,7 +115,7 @@ export default function UploadPage() {
                         />
                     </div>
                     <div>
-                        <label className="block text-gray-500 text-xs font-bold uppercase tracking-widest mb-1">Change Log Summary</label>
+                        <label className="block text-gray-500 text-xs font-bold uppercase tracking-widest mb-1">What's in this upload?</label>
                         <textarea
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}
@@ -126,7 +126,7 @@ export default function UploadPage() {
                     </div>
 
                     <div>
-                        <label className="block text-gray-500 text-xs font-bold uppercase tracking-widest mb-3">Attached Artifacts</label>
+                        <label className="block text-gray-500 text-xs font-bold uppercase tracking-widest mb-3">Add Your Files</label>
                         <div className="relative border-2 border-dashed border-gray-300 rounded-lg p-8 hover:bg-purple-50/50 hover:border-purple-300 transition-all text-center cursor-pointer group">
                             <input
                                 type="file"
@@ -166,7 +166,7 @@ export default function UploadPage() {
                                 }`}
                         >
                             <Github className="w-4 h-4" />
-                            {status === 'loading' ? 'Committing Changes...' : 'Push to Remote'}
+                            {status === 'loading' ? 'Uploading...' : 'Upload Now'}
                         </button>
                     </div>
                 </form>

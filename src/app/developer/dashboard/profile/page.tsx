@@ -20,11 +20,13 @@ export default function DeveloperProfilePage() {
         githubUrl: '',
         skills: '',
         location: '',
-        website: ''
+        website: '',
+        phoneNumber: ''
     });
 
     const [uploading, setUploading] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
+    const [testingWA, setTestingWA] = useState(false);
 
     useEffect(() => {
         const stored = sessionStorage.getItem('jamps_developer');
@@ -91,7 +93,8 @@ export default function DeveloperProfilePage() {
                     githubUrl: data.githubUrl || '',
                     skills: data.skills || '',
                     location: data.location || '',
-                    website: data.website || ''
+                    website: data.website || '',
+                    phoneNumber: data.phoneNumber || ''
                 });
             }
         } catch (error) {
@@ -133,6 +136,34 @@ export default function DeveloperProfilePage() {
             setMessage({ type: 'error', text: 'A system error occurred.' });
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleTestWhatsApp = async () => {
+        if (!formData.phoneNumber) {
+            setMessage({ type: 'error', text: 'Enter a phone number first.' });
+            return;
+        }
+        setTestingWA(true);
+        setMessage({ type: '', text: '' });
+
+        try {
+            const res = await fetch('/api/developer/test-wa', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phoneNumber: formData.phoneNumber }),
+            });
+
+            const data = await res.json();
+            if (res.ok) {
+                setMessage({ type: 'success', text: 'Test message dispatched!' });
+            } else {
+                setMessage({ type: 'error', text: data.error || 'Failed to dispatch test.' });
+            }
+        } catch (error) {
+            setMessage({ type: 'error', text: 'Network error during test.' });
+        } finally {
+            setTestingWA(false);
         }
     };
 
@@ -326,6 +357,21 @@ export default function DeveloperProfilePage() {
                                     </div>
                                 </div>
 
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] pl-1">WhatsApp Number</label>
+                                    <div className="relative">
+                                        <Terminal className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                                        <input
+                                            type="text"
+                                            value={formData.phoneNumber}
+                                            onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                                            className="w-full px-12 py-4 bg-gray-50 border border-gray-100 rounded-2xl focus:border-orange-500 outline-none transition-all font-bold text-sm"
+                                            placeholder="+1234567890 (Include Country Code)"
+                                        />
+                                    </div>
+                                    <p className="text-[10px] text-gray-400 italic pl-1">Used for code review alerts and system security notifications.</p>
+                                </div>
+
                                 {message.text && (
                                     <motion.div
                                         initial={{ opacity: 0, x: -10 }}
@@ -336,20 +382,38 @@ export default function DeveloperProfilePage() {
                                     </motion.div>
                                 )}
 
-                                <button
-                                    type="submit"
-                                    disabled={saving}
-                                    className="w-full flex items-center justify-center gap-3 py-4 bg-orange-600 text-white rounded-2xl font-black uppercase tracking-widest hover:bg-orange-700 transition-all shadow-xl shadow-orange-100 active:scale-[0.98] disabled:opacity-50"
-                                >
-                                    {saving ? (
-                                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                                    ) : (
-                                        <>
-                                            <Save className="w-4 h-4" />
-                                            <span>Sync Identity</span>
-                                        </>
-                                    )}
-                                </button>
+                                <div className="flex gap-4">
+                                    <button
+                                        type="button"
+                                        onClick={handleTestWhatsApp}
+                                        disabled={testingWA || !formData.phoneNumber}
+                                        className="flex-1 flex items-center justify-center gap-3 py-4 bg-white border-2 border-orange-100 text-orange-600 rounded-2xl font-black uppercase tracking-widest hover:bg-orange-50 transition-all active:scale-[0.98] disabled:opacity-50"
+                                    >
+                                        {testingWA ? (
+                                            <div className="w-5 h-5 border-2 border-orange-600/30 border-t-orange-600 rounded-full animate-spin"></div>
+                                        ) : (
+                                            <>
+                                                <RefreshCw className="w-4 h-4" />
+                                                <span>Test WA</span>
+                                            </>
+                                        )}
+                                    </button>
+
+                                    <button
+                                        type="submit"
+                                        disabled={saving}
+                                        className="flex-[2] flex items-center justify-center gap-3 py-4 bg-orange-600 text-white rounded-2xl font-black uppercase tracking-widest hover:bg-orange-700 transition-all shadow-xl shadow-orange-100 active:scale-[0.98] disabled:opacity-50"
+                                    >
+                                        {saving ? (
+                                            <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                                        ) : (
+                                            <>
+                                                <Save className="w-4 h-4" />
+                                                <span>Save & Sync Identity</span>
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
                             </form>
                         </div>
                     </div>

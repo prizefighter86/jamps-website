@@ -138,7 +138,10 @@ export async function POST(request: Request) {
                         await db.$executeRawUnsafe(`
                             INSERT INTO "StoreMetadata" ("repoName", "owner", "customName", "additionalInfo") 
                             VALUES ($1, $2, $3, $4)
-                            ON CONFLICT("repoName") DO UPDATE SET "owner" = $2
+                            ON CONFLICT("repoName") DO UPDATE SET 
+                                "owner" = EXCLUDED."owner",
+                                "customName" = COALESCE("StoreMetadata"."customName", EXCLUDED."customName"),
+                                "additionalInfo" = COALESCE("StoreMetadata"."additionalInfo", EXCLUDED."additionalInfo")
                         `, name, userId, name, description || '');
 
                         console.log(`[Upload] Automatically claimed ${name} for user ${userId}`);

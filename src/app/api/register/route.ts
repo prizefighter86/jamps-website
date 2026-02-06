@@ -5,7 +5,7 @@ import { logSecurityEvent } from '@/lib/audit';
 
 export async function POST(request: Request) {
     try {
-        const { email, password, name, username } = await request.json();
+        const { email, password, name, username, phoneNumber } = await request.json();
 
         if (!email || !password || !username) {
             return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
@@ -35,11 +35,12 @@ export async function POST(request: Request) {
                 username,
                 password: hashedPassword,
                 name: name || username,
+                phoneNumber
             },
         });
 
         // Log security event for new registration
-        await logSecurityEvent('User Signup', email, 'INFO', { username, method: 'Direct Registration' });
+        await logSecurityEvent('User Signup', email, 'INFO', { username, method: 'Direct Registration', hasPhoneNumber: !!phoneNumber });
 
         return NextResponse.json({ message: 'User created' });
     } catch (error: any) {
