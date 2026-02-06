@@ -14,7 +14,7 @@ export async function GET(request: Request) {
             auth: process.env.GITHUB_TOKEN
         });
 
-        const GITHUB_OWNER = 'JAMPS-Ltd';
+        const GITHUB_OWNER = process.env.GITHUB_ORG || 'JAMPS-Ltd';
 
         let data;
         try {
