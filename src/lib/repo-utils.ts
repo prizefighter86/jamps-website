@@ -34,3 +34,31 @@ export async function resolveRepoName(name: string): Promise<string> {
 
     return name;
 }
+
+/**
+ * Verifies if the performer is the owner of the repository.
+ * Returns true if the repo has no owner (system/unclaimed) or if the performer matches the owner.
+ * Returns false if the repo is owned by someone else.
+ */
+export async function verifyRepoOwnership(repoName: string, performer: any): Promise<boolean> {
+    try {
+        const result: any[] = await db.$queryRawUnsafe(`
+            SELECT "owner" FROM "StoreMetadata" WHERE LOWER("repoName") = LOWER($1)
+        `, repoName);
+
+        if (result.length === 0) return true;
+
+        const owner = result[0].owner;
+        if (!owner || owner === 'null') return true; // System or Unclaimed
+
+        const ownerId = String(owner).toLowerCase();
+        const pId = String(performer.id || '').toLowerCase();
+        const pEmail = String(performer.email || '').toLowerCase();
+        const pUser = String(performer.username || '').toLowerCase();
+
+        return (ownerId === pId || ownerId === pEmail || ownerId === pUser);
+    } catch (e) {
+        console.error('[verifyRepoOwnership] Check failed:', e);
+        return false; // Fail safe
+    }
+}

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Octokit } from 'octokit';
 import { logSecurityEvent, getIdentity, resolvePerformer } from '@/lib/audit';
+import { verifyRepoOwnership } from '@/lib/repo-utils';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 
@@ -82,6 +83,9 @@ export async function POST(request: Request) {
             console.log(`Sanitized repo name from '${originalName}' to '${name}'`);
         }
 
+        const session = await getServerSession(authOptions);
+        const performer = await resolvePerformer(request, session);
+
         let isNewRepo = false;
 
         // 1. Ensure Repository Exists
@@ -90,6 +94,15 @@ export async function POST(request: Request) {
                 owner: GITHUB_OWNER,
                 repo: name,
             });
+
+            // Repo exists - Verify Ownership
+            const isAuthorized = await verifyRepoOwnership(name, performer);
+            if (!isAuthorized) {
+                return NextResponse.json({
+                    error: 'Security Violation: Access Denied. You do not own this repository.'
+                }, { status: 403 });
+            }
+
         } catch (error: any) {
             if (error.status === 404) {
                 console.log(`Repository ${name} not found in ${GITHUB_OWNER}. Creating...`);
@@ -117,8 +130,7 @@ export async function POST(request: Request) {
 
                 // === EXPLICIT OWNERSHIP CLAIM ===
                 try {
-                    const session = await getServerSession(authOptions);
-                    const performer = await resolvePerformer(request, session);
+                    // Session and performer already resolved above
                     const userId = (performer as any).email || (performer as any).username || (performer as any).id;
 
                     if (userId) {
@@ -175,8 +187,7 @@ export async function POST(request: Request) {
 
         // 3. Audit Logging
         try {
-            const session = await getServerSession(authOptions);
-            const performer = await resolvePerformer(request, session);
+            // Session and performer already resolved above
 
             if (isNewRepo) {
                 await logSecurityEvent(

@@ -3,7 +3,7 @@ import { Octokit } from 'octokit';
 import { logSecurityEvent, getIdentity, resolvePerformer } from '@/lib/audit';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { resolveRepoName } from '@/lib/repo-utils';
+import { resolveRepoName, verifyRepoOwnership } from '@/lib/repo-utils';
 
 
 export async function GET(
@@ -81,6 +81,17 @@ export async function PUT(
             return NextResponse.json({ error: 'Missing path or content' }, { status: 400 });
         }
 
+        const session = await getServerSession(authOptions);
+        const performer = await resolvePerformer(request, session);
+
+        // Strict Ownership Check
+        const isAuthorized = await verifyRepoOwnership(repoName, performer);
+        if (!isAuthorized) {
+            return NextResponse.json({
+                error: 'Security Violation: Access Denied. You do not own this repository.'
+            }, { status: 403 });
+        }
+
         const { data } = await octokit.rest.repos.createOrUpdateFileContents({
             owner: org,
             repo: repoName,
@@ -91,8 +102,6 @@ export async function PUT(
         });
 
         // Audit Logging
-        const session = await getServerSession(authOptions);
-        const performer = await resolvePerformer(request, session);
         await logSecurityEvent(
             'Repository Edit',
             getIdentity(request, session?.user?.email),
@@ -136,6 +145,17 @@ export async function DELETE(
             return NextResponse.json({ error: 'Missing path or sha for deletion' }, { status: 400 });
         }
 
+        const session = await getServerSession(authOptions);
+        const performer = await resolvePerformer(request, session);
+
+        // Strict Ownership Check
+        const isAuthorized = await verifyRepoOwnership(repoName, performer);
+        if (!isAuthorized) {
+            return NextResponse.json({
+                error: 'Security Violation: Access Denied. You do not own this repository.'
+            }, { status: 403 });
+        }
+
         const { data } = await octokit.rest.repos.deleteFile({
             owner: org,
             repo: repoName,
@@ -145,8 +165,6 @@ export async function DELETE(
         });
 
         // Audit Logging
-        const session = await getServerSession(authOptions);
-        const performer = await resolvePerformer(request, session);
         await logSecurityEvent(
             'Repository Edit', // Deleting a file is an edit to the repo
             getIdentity(request, session?.user?.email),

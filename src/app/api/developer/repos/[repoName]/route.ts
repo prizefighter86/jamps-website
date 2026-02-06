@@ -3,7 +3,7 @@ import { Octokit } from 'octokit';
 import { logSecurityEvent, getIdentity, resolvePerformer } from '@/lib/audit';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { resolveRepoName } from '@/lib/repo-utils';
+import { resolveRepoName, verifyRepoOwnership } from '@/lib/repo-utils';
 import { sendWhatsApp } from '@/lib/whatsapp';
 
 
@@ -26,6 +26,14 @@ export async function PATCH(
         const octokit = new Octokit({ auth: token });
         const session = await getServerSession(authOptions);
         const performer = await resolvePerformer(request, session);
+
+        // Strict Ownership Check
+        const isAuthorized = await verifyRepoOwnership(repoName, performer);
+        if (!isAuthorized) {
+            return NextResponse.json({
+                error: 'Security Violation: Access Denied. You do not own this repository.'
+            }, { status: 403 });
+        }
 
         // Fetch current GitHub details
         const { data: currentRepo } = await octokit.rest.repos.get({
@@ -249,6 +257,17 @@ export async function DELETE(
     }
 
     try {
+        const session = await getServerSession(authOptions);
+        const performer = await resolvePerformer(request, session);
+
+        // Strict Ownership Check
+        const isAuthorized = await verifyRepoOwnership(repoName, performer);
+        if (!isAuthorized) {
+            return NextResponse.json({
+                error: 'Security Violation: Access Denied. You do not own this repository.'
+            }, { status: 403 });
+        }
+
         const octokit = new Octokit({ auth: token });
 
         await octokit.request('DELETE /repos/{owner}/{repo}', {
@@ -267,8 +286,6 @@ export async function DELETE(
             console.error('[API Repo DELETE] Metadata cleanup failed:', dbErr);
         }
 
-        const session = await getServerSession(authOptions);
-        const performer = await resolvePerformer(request, session);
         await logSecurityEvent(
             'Repository Deletion',
             getIdentity(request, performer.email || session?.user?.email || 'dev-console'),
