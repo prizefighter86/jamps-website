@@ -37,7 +37,18 @@ export default function DeveloperProfilePage() {
         } else {
             router.push('/developer');
         }
-    }, []);
+
+        // Cross-tab logout synchronization
+        const handleStorageChange = (e: StorageEvent) => {
+            if (e.key === 'jamps_dev_logout') {
+                sessionStorage.removeItem('jamps_developer');
+                router.push('/developer');
+            }
+        };
+
+        window.addEventListener('storage', handleStorageChange);
+        return () => window.removeEventListener('storage', handleStorageChange);
+    }, [router]);
 
     // Auto-refresh every minute
     useEffect(() => {

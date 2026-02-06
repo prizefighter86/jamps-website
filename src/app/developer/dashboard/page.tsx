@@ -180,18 +180,32 @@ export default function DeveloperDashboard() {
     // Identity State
     const [currentDeveloper, setCurrentDeveloper] = useState<Developer | null>(null);
 
-    // Load developer identity and Auto-clear notifications
+    // Load developer identity, Auto-clear notifications, and Sync logout across tabs
     useEffect(() => {
         const stored = sessionStorage.getItem('jamps_developer');
         if (stored) {
             try { setCurrentDeveloper(JSON.parse(stored)); } catch (e) { console.error('Failed to parse dev identity'); }
         }
 
+        // Cross-tab logout synchronization
+        const handleStorageChange = (e: StorageEvent) => {
+            if (e.key === 'jamps_dev_logout') {
+                sessionStorage.removeItem('jamps_developer');
+                router.push('/developer');
+            }
+        };
+
+        window.addEventListener('storage', handleStorageChange);
+
         if (notification) {
             const timer = setTimeout(() => setNotification(null), 5000);
             return () => clearTimeout(timer);
         }
-    }, [notification]);
+
+        return () => {
+            window.removeEventListener('storage', handleStorageChange);
+        };
+    }, [notification, router]);
 
     const getHeaders = (base: any = {}) => {
         const headers: any = { ...base };
@@ -594,6 +608,7 @@ export default function DeveloperDashboard() {
                                 });
                             }
                             sessionStorage.removeItem('jamps_developer');
+                            localStorage.setItem('jamps_dev_logout', Date.now().toString());
                             router.push('/developer');
                         }}
                         className="w-full flex items-center gap-3 text-gray-400 hover:text-red-500 transition-colors px-4 py-3 rounded-xl hover:bg-red-50"
