@@ -57,10 +57,17 @@ export default function UploadPage() {
                 }),
             });
 
-            const data = await res.json();
+            // Handle non-JSON responses (like 413 Payload Too Large)
+            const contentType = res.headers.get('content-type');
+            let data: any = {};
+
+            if (contentType && contentType.includes('application/json')) {
+                data = await res.json();
+            }
 
             if (!res.ok) {
-                throw new Error(data.error || 'Creation failed');
+                const error = data.error || (res.status === 413 ? 'The upload is too large for the system. Try smaller files.' : `Upload failed with status ${res.status}`);
+                throw new Error(error);
             }
 
             setStatus('success');
