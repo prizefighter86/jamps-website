@@ -193,10 +193,11 @@ export async function POST(request: Request) {
 
         const session = await getServerSession(authOptions);
         const performer = await resolvePerformer(request, session);
-        const ownerIdentity = performer.email || performer.username || performer.id;
+        const ownerIdentity = (performer as any).email || (performer as any).username || (performer as any).id;
 
-        // 1b. Robust Ownership Claim
+        // 1b. Robust Ownership Claim using Authoritative GitHub Name
         try {
+            const finalRepoName = newRepo.name; // Use the actual name GitHub assigned
             await db.$executeRawUnsafe(`
                 INSERT INTO "StoreMetadata" ("repoName", "owner", "customName", "additionalInfo") 
                 VALUES ($1, $2, $3, $4)
@@ -204,7 +205,8 @@ export async function POST(request: Request) {
                     "owner" = EXCLUDED."owner",
                     "customName" = COALESCE("StoreMetadata"."customName", EXCLUDED."customName"),
                     "additionalInfo" = COALESCE("StoreMetadata"."additionalInfo", EXCLUDED."additionalInfo")
-            `, name, ownerIdentity, name, description || '');
+            `, finalRepoName, ownerIdentity, name, description || '');
+            console.log(`[API Repos] Ownership claimed for ${finalRepoName} by ${ownerIdentity}`);
         } catch (dbErr) {
             console.error('[API Repos] Metadata Claim Failed:', dbErr);
         }

@@ -1,5 +1,5 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
@@ -9,36 +9,34 @@ datasource db {
 }
 
 model User {
-  id               String    @id @default(cuid())
-  email            String    @unique
-  username         String    @unique
+  id               String      @id @default(cuid())
+  email            String      @unique
+  username         String      @unique
   password         String
   name             String?
-  phoneNumber      String?   // New: For WhatsApp Notifications
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
   resetToken       String?
   resetTokenExpiry DateTime?
-  isOnline         Boolean   @default(false)
+  isOnline         Boolean     @default(false)
   lastHeartbeat    DateTime?
   lastLogin        DateTime?
-  // Profile fields
-  bio              String?   @db.Text
+  bio              String?
   avatarUrl        String?
   location         String?
   website          String?
   githubUrl        String?
   skills           String?
-  
-  requests         Request[]
+  phoneNumber      String?
   grievances       Grievance[]
+  requests         Request[]
 }
 
 model Grievance {
   id        String   @id @default(cuid())
   userId    String
   subject   String
-  message   String   @db.Text
+  message   String
   urgency   String
   status    String   @default("pending")
   createdAt DateTime @default(now())
@@ -87,27 +85,44 @@ model Developer {
   email       String    @unique
   username    String    @unique
   name        String?
-  phoneNumber String?   // New: For WhatsApp Notifications
   role        String    @default("ADMIN")
   accessLevel Int       @default(5)
-  // Profile fields
-  bio         String?   @db.Text
+  bio         String?
   avatarUrl   String?
   location    String?
   website     String?
   githubUrl   String?
-  skills      String?   // Comma-separated or JSON string
-  
+  skills      String?
   createdAt   DateTime  @default(now())
   lastActive  DateTime?
+  phoneNumber String?
 }
 
 model CodeReview {
   id          String   @id @default(cuid())
   repoName    String
-  reviewer    String   // Reviewer username or email
-  recipient   String   // Author email
-  reviewText  String   @db.Text
-  markedFiles String?  // JSON string of files
+  reviewer    String
+  recipient   String
+  reviewText  String
+  markedFiles String?
   createdAt   DateTime @default(now())
+}
+
+model StoreMetadata {
+  repoName       String  @id
+  tags           String? @default("[]")
+  likeCount      Int?    @default(0)
+  wishlistCount  Int?    @default(0)
+  imageUrl       String?
+  customName     String?
+  additionalInfo String?
+  owner          String?
+}
+
+model UserStoreInteract {
+  id           String   @id
+  userId       String
+  repoName     String
+  isLiked      Boolean? @default(false)
+  isWishlisted Boolean? @default(false)
 }

@@ -118,23 +118,11 @@ export async function POST(request: Request) {
                 // === EXPLICIT OWNERSHIP CLAIM ===
                 try {
                     const session = await getServerSession(authOptions);
-                    const userId = (session?.user as any)?.id || session?.user?.email;
+                    const performer = await resolvePerformer(request, session);
+                    const userId = (performer as any).email || (performer as any).username || (performer as any).id;
+
                     if (userId) {
                         const { db } = await import('@/lib/db');
-                        // Ensure table exists just in case (fast check)
-                        await db.$executeRawUnsafe(`
-                            CREATE TABLE IF NOT EXISTS "StoreMetadata" (
-                                "repoName" TEXT NOT NULL PRIMARY KEY,
-                                "tags" TEXT DEFAULT '[]',
-                                "likeCount" INTEGER DEFAULT 0,
-                                "wishlistCount" INTEGER DEFAULT 0,
-                                "imageUrl" TEXT,
-                                "customName" TEXT,
-                                "additionalInfo" TEXT,
-                                "owner" TEXT
-                            );
-                        `);
-
                         await db.$executeRawUnsafe(`
                             INSERT INTO "StoreMetadata" ("repoName", "owner", "customName", "additionalInfo") 
                             VALUES ($1, $2, $3, $4)
