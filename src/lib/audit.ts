@@ -28,11 +28,12 @@ export async function resolvePerformer(request: Request, session?: any) {
     if (devEmail) {
         const developer = await db.developer.findUnique({
             where: { email: devEmail },
-            select: { name: true, email: true, username: true }
+            select: { id: true, name: true, email: true, username: true }
         });
 
         if (developer) {
             return {
+                id: developer.id,
                 name: developer.name || developer.username,
                 email: developer.email,
                 username: developer.username,
@@ -44,6 +45,7 @@ export async function resolvePerformer(request: Request, session?: any) {
     // 2. Standard User Context (via Session Cookie)
     const user = session?.user;
     return {
+        id: (user as any)?.id,
         name: user?.name || (user as any)?.username || 'Unknown',
         email: user?.email || 'System',
         username: (user as any)?.username || user?.email?.split('@')[0] || 'system',
