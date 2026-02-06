@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
 import { Octokit } from 'octokit';
 import { db } from '@/lib/db';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
+        const session = await getServerSession(authOptions);
+
         const octokit = new Octokit({
             auth: process.env.GITHUB_TOKEN
         });
@@ -83,8 +87,22 @@ export async function GET() {
                     description: meta?.additionalInfo || repo.description,
                     url: repo.html_url,
                     stack: repo.language || 'Unknown',
-                    author: resolveAuthor(meta?.owner || null)
+                    author: resolveAuthor(meta?.owner || null),
+                    owner: meta?.owner || null
                 };
+            })
+            // FILTER: If a module has an owner, only show it to that owner
+            .filter((p: any) => {
+                if (!p.owner || p.owner === 'null') return true; // System modules are public
+
+                if (!session?.user?.email) return false; // Guest users can't see private dev modules
+
+                const currentUserEmail = session.user.email.toLowerCase();
+                const currentUsername = currentUserEmail.split('@')[0];
+                const targetOwner = p.owner.toLowerCase();
+
+                // Check if session user matches the module owner (by email or username)
+                return targetOwner === currentUserEmail || targetOwner === currentUsername;
             });
 
         return NextResponse.json(products);
