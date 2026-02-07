@@ -126,7 +126,7 @@ export default function JampsLtdPage() {
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="p-6 bg-white/5 backdrop-blur-xl rounded-2xl border border-white/5">
                                     <p className="text-[10px] font-black text-gray-500 uppercase tracking-tighter mb-1">Development Phase</p>
-                                    <p className="text-xl font-bold text-white">Jan 18 - Jan 25</p>
+                                    <p className="text-xl font-bold text-white">Jan 18 - Feb 7</p>
                                 </div>
                                 <div className="p-6 bg-white/5 backdrop-blur-xl rounded-2xl border border-white/5">
                                     <p className="text-[10px] font-black text-gray-500 uppercase tracking-tighter mb-1">Developed By</p>
