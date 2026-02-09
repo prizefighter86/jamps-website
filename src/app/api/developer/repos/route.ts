@@ -97,7 +97,9 @@ export async function GET(request: Request) {
                     status: repo.private ? 'Private' : 'Public'
                 };
             })
-        return true;
+
+
+        console.log(`[Repo API] Fetched ${repositories.length} repos from GitHub, returning ${formattedRepos.length} to client.`);
 
         // Sort: My creations first
         formattedRepos.sort((a, b) => (b.isOwner ? 1 : 0) - (a.isOwner ? 1 : 0));

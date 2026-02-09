@@ -92,21 +92,6 @@ export async function GET(request: Request) {
                     author: resolveAuthor(meta?.owner || null),
                     owner: meta?.owner || null
                 };
-            })
-            // STRICT PRIVACY FILTER:
-            .filter((p: any) => {
-                const currentUserEmail = session?.user?.email?.toLowerCase();
-                const currentUsername = currentUserEmail?.split('@')[0];
-                const targetOwner = p.owner?.toLowerCase();
-
-                // 1. If I own it, I see it.
-                if (targetOwner && (targetOwner === currentUserEmail || targetOwner === currentUsername)) return true;
-
-                // 2. If someone else owns it, hide it.
-                if (targetOwner && targetOwner !== 'null') return false;
-
-                // 3. If it has NO owner (Unclaimed), only show if it's an official system product.
-                return publicSystemWhitelist.includes(p.originalName.toLowerCase());
             });
 
         return NextResponse.json(products);

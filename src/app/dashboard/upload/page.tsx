@@ -41,17 +41,20 @@ export default function UploadPage() {
 
         try {
             // Process files
-            const formData = new FormData();
-            formData.append('name', name);
-            formData.append('description', description);
-
-            files.forEach((file) => {
-                formData.append('files', file);
-            });
+            const encodedFiles = await Promise.all(files.map(async (file) => ({
+                path: file.name,
+                content: await fileToBase64(file),
+                encoding: 'base64'
+            })));
 
             const res = await fetch('/api/upload', {
                 method: 'POST',
-                body: formData,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name,
+                    description,
+                    files: encodedFiles // Send selected files
+                }),
             });
 
             // Handle non-JSON responses (like 413 Payload Too Large)
