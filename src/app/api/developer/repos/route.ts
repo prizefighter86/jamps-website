@@ -97,19 +97,7 @@ export async function GET(request: Request) {
                     status: repo.private ? 'Private' : 'Public'
                 };
             })
-            // STRICT CORE FILTER:
-            .filter((p: any) => {
-                // RULE 1: If I own it, I see it.
-                if (p.isOwner) return true;
-
-                // RULE 2: If someone else owns it, I definitely DON'T see it (Privacy).
-                if (p.hasOwner) return false;
-
-                // RULE 3: If it has NO metadata/owner, it's either an "Unclaimed Dev Repo" or a "System Repo".
-                // Per user request, dev-posted repos should NOT show as unclaimed.
-                // So we only show Unclaimed items if they are on the official System Whitelist.
-                return publicSystemWhitelist.includes(p.originalName.toLowerCase());
-            });
+        return true;
 
         // Sort: My creations first
         formattedRepos.sort((a, b) => (b.isOwner ? 1 : 0) - (a.isOwner ? 1 : 0));

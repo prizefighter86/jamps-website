@@ -13,62 +13,82 @@ const IS_ORG = !!process.env.GITHUB_ORG || GITHUB_OWNER === 'JAMPS-Ltd';
 export async function POST(request: Request) {
     try {
         const contentType = request.headers.get('content-type') || '';
+        let name, description, files;
 
-        // === OLD HANDLER: Avatar/Single File Upload (Multipart Form) ===
+        // === UNIFIED HANDLER: Multipart (Form) or JSON ===
         if (contentType.includes('multipart/form-data')) {
             const formData = await request.formData();
-            const file = formData.get('file') as File;
 
-            if (!file) {
-                return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
-            }
+            // Check if this is a Repo Upload (has 'name') or Legacy Preview (no 'name')
+            const formName = formData.get('name');
 
-            const bytes = await file.arrayBuffer();
-            const buffer = Buffer.from(bytes);
-            const base64Content = buffer.toString('base64');
-            const fileExtension = file.name.split('.').pop() || 'png';
-            const fileName = `${crypto.randomUUID()}.${fileExtension}`;
-            const filePath = `previews/${fileName}`;
-            const REPO_NAME = 'jmaps_preview'; // Updated repository for previews
+            if (formName) {
+                // --- REPO UPLOAD (Multipart) ---
+                name = formName.toString();
+                description = formData.get('description')?.toString() || '';
 
-            // Ensure Asset Repo Exists
-            try {
-                await octokit.rest.repos.get({ owner: GITHUB_OWNER, repo: REPO_NAME });
-            } catch (e: any) {
-                if (e.status === 404) {
-                    if (IS_ORG) {
-                        await octokit.rest.repos.createInOrg({
-                            org: GITHUB_OWNER,
-                            name: REPO_NAME,
-                            auto_init: true,
-                            visibility: 'public'
-                        });
-                    } else {
-                        await octokit.rest.repos.createForAuthenticatedUser({
-                            name: REPO_NAME,
-                            auto_init: true,
-                            visibility: 'public'
-                        });
+                const formFiles = formData.getAll('files') as File[];
+                files = await Promise.all(formFiles.map(async (file) => ({
+                    path: file.name,
+                    content: Buffer.from(await file.arrayBuffer()).toString('base64')
+                })));
+
+            } else {
+                // --- LEGACY AVATAR/PREVIEW UPLOAD ---
+                const file = formData.get('file') as File;
+                if (!file) {
+                    return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
+                }
+
+                const bytes = await file.arrayBuffer();
+                const buffer = Buffer.from(bytes);
+                const base64Content = buffer.toString('base64');
+                const fileExtension = file.name.split('.').pop() || 'png';
+                const fileName = `${crypto.randomUUID()}.${fileExtension}`;
+                const filePath = `previews/${fileName}`;
+                const REPO_NAME = 'jmaps_preview';
+
+                // Ensure Asset Repo Exists
+                try {
+                    await octokit.rest.repos.get({ owner: GITHUB_OWNER, repo: REPO_NAME });
+                } catch (e: any) {
+                    if (e.status === 404) {
+                        if (IS_ORG) {
+                            await octokit.rest.repos.createInOrg({
+                                org: GITHUB_OWNER,
+                                name: REPO_NAME,
+                                auto_init: true,
+                                visibility: 'public'
+                            });
+                        } else {
+                            await octokit.rest.repos.createForAuthenticatedUser({
+                                name: REPO_NAME,
+                                auto_init: true,
+                                visibility: 'public'
+                            });
+                        }
                     }
                 }
+
+                await octokit.rest.repos.createOrUpdateFileContents({
+                    owner: GITHUB_OWNER,
+                    repo: REPO_NAME,
+                    path: filePath,
+                    message: `Upload preview: ${fileName}`,
+                    content: base64Content,
+                    branch: 'main'
+                });
+
+                const url = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${REPO_NAME}/main/${filePath}`;
+                return NextResponse.json({ url });
             }
-
-            await octokit.rest.repos.createOrUpdateFileContents({
-                owner: GITHUB_OWNER,
-                repo: REPO_NAME,
-                path: filePath,
-                message: `Upload preview: ${fileName}`,
-                content: base64Content,
-                branch: 'main'
-            });
-
-            const url = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${REPO_NAME}/main/${filePath}`;
-            return NextResponse.json({ url });
+        } else {
+            // === JSON HANDLER (Legacy/Client fallback) ===
+            const body = await request.json();
+            name = body.name;
+            description = body.description;
+            files = body.files;
         }
-
-        // === NEW HANDLER: JSON Repository Submission ===
-        const body = await request.json();
-        let { name, description, files } = body;
 
         console.log(`Processing upload for repository: ${name} in org: ${GITHUB_OWNER}`);
 
