@@ -28,7 +28,7 @@ export async function resolvePerformer(request: Request, session?: any) {
     if (devEmail) {
         const developer = await db.developer.findUnique({
             where: { email: devEmail },
-            select: { id: true, name: true, email: true, username: true }
+            select: { id: true, name: true, email: true, username: true, role: true, accessLevel: true }
         });
 
         if (developer) {
@@ -37,7 +37,8 @@ export async function resolvePerformer(request: Request, session?: any) {
                 name: developer.name || developer.username,
                 email: developer.email,
                 username: developer.username,
-                role: 'Developer'
+                role: developer.role,
+                accessLevel: developer.accessLevel
             };
         }
     }

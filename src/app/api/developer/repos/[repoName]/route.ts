@@ -270,10 +270,18 @@ export async function DELETE(
 
         const octokit = new Octokit({ auth: token });
 
-        await octokit.request('DELETE /repos/{owner}/{repo}', {
-            owner: org,
-            repo: repoName
-        });
+        try {
+            await octokit.request('DELETE /repos/{owner}/{repo}', {
+                owner: org,
+                repo: repoName
+            });
+        } catch (ghError: any) {
+            if (ghError.status === 404) {
+                console.warn(`[API Repo DELETE] GitHub repo ${org}/${repoName} not found (already deleted?). Proceeding to clean local metadata.`);
+            } else {
+                throw ghError;
+            }
+        }
 
         // 2. Clean up local metadata
         try {

@@ -41,6 +41,11 @@ export async function resolveRepoName(name: string): Promise<string> {
  * Returns false if the repo is owned by someone else.
  */
 export async function verifyRepoOwnership(repoName: string, performer: any): Promise<boolean> {
+    // 0. ADMIN Override
+    if (performer?.role === 'ADMIN' || (performer?.accessLevel && performer.accessLevel >= 9)) {
+        return true;
+    }
+
     try {
         const result: any[] = await db.$queryRawUnsafe(`
             SELECT "owner" FROM "StoreMetadata" WHERE LOWER("repoName") = LOWER($1)
